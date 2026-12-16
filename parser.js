@@ -7,6 +7,7 @@ window.POE2_GEAR_PARSER = (function () {
     return line
       .replace(/^\{[^}]*\}/g, '') // strip PoB {tags:...}{range:...}{crafted} prefixes
       .replace(/(-?\d+(?:\.\d+)?)\s*\([^)]*\)/g, '$1')
+      .replace(/\s*\((?:rune|implicit|enchant|fractured|desecrated|crafted)\)\s*$/i, '')
       .replace(/—\s*Unscalable Value/gi, '')
       .trim();
   }
@@ -72,7 +73,9 @@ window.POE2_GEAR_PARSER = (function () {
       reqInt: 0,
       quality: 0,
       socketsTotal: 0,
+      socketsFilled: 0,
       socketsEmpty: 0,
+      isCorrupted: false,
       armour: 0,
       evasion: 0,
       es: 0,
@@ -136,6 +139,9 @@ window.POE2_GEAR_PARSER = (function () {
     let physRange = { avg: 0 };
     let eleRange = { avg: 0 };
     let chaosRange = { avg: 0 };
+    let runeBlocksCount = 0;
+    let runeLinesDetected = 0;
+    let runeDoubleHint = 0;
 
     for (let i = 0; i < lines.length; i++) {
       const rawLine = lines[i];
@@ -146,6 +152,7 @@ window.POE2_GEAR_PARSER = (function () {
         item.hasAltMetadata = true;
         if (/Prefix Modifier/i.test(rawLine)) item.prefixCount++;
         else if (/Suffix Modifier/i.test(rawLine)) item.suffixCount++;
+        else if (/Rune/i.test(rawLine)) runeBlocksCount++;
         continue;
       }
 
@@ -176,7 +183,11 @@ window.POE2_GEAR_PARSER = (function () {
         const sockPart = rawLine.replace(/^Sockets:/i, '').trim();
         const tokens = sockPart.split(/[\s-]+/).filter(Boolean);
         item.socketsTotal = tokens.length;
-        item.socketsEmpty = tokens.filter(t => t.toUpperCase() === 'S').length;
+        continue;
+      }
+
+      if (/^Corrupted$/i.test(rawLine)) {
+        item.isCorrupted = true;
         continue;
       }
 
@@ -199,6 +210,16 @@ window.POE2_GEAR_PARSER = (function () {
 
       if (/^(Item Class|Rarity|Fractured Item|Corrupted|Mirrored|Unidentified)/i.test(rawLine)) continue;
       if (rawLine === item.name || rawLine === item.baseType) continue;
+
+      if (/\(rune\)\s*$/i.test(rawLine)) {
+        runeLinesDetected++;
+        // Two identical runes merge in PoE 2 tooltips (e.g., +24% Fire Res, +28% Greater, +40% Local Def, +50 Life)
+        const rvM = rawLine.match(/\+(\d+)/);
+        const rv = rvM ? Number(rvM[1]) : 0;
+        if ((/Resistance/i.test(rawLine) && rv >= 22) || (/Evasion|Armour|Energy Shield|Physical Damage/i.test(rawLine) && rv >= 35) || (/maximum Life/i.test(rawLine) && rv >= 45)) {
+          runeDoubleHint++;
+        }
+      }
 
       const line = cleanRollRanges(rawLine);
       if (!line) continue;
@@ -280,6 +301,11 @@ window.POE2_GEAR_PARSER = (function () {
       if ((m = line.match(/^Gain\s+(\d+)\s+Mana per enemy killed$/i))) { item.stats.manaOnKill += Number(m[1]); continue; }
       if ((m = line.match(/^Gain\s+(\d+)\s+Life per enemy killed$/i))) { item.stats.lifeOnKill += Number(m[1]); continue; }
     }
+
+    // Compute filled vs empty Rune sockets accurately
+    const inferredFilled = Math.max(runeBlocksCount, runeLinesDetected + runeDoubleHint);
+    item.socketsFilled = Math.min(item.socketsTotal, inferredFilled);
+    item.socketsEmpty = Math.max(0, item.socketsTotal - item.socketsFilled);
 
     if (item.aps > 0) {
       item.physDps = Math.round(physRange.avg * item.aps * 10) / 10;

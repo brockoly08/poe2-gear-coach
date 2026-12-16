@@ -271,9 +271,17 @@
       chips.push(`<span class="mini-chip">${it.openPrefixes}P/${it.openSuffixes}S open</span>`);
     }
     if (slot.maxSockets > 0) {
-      const filled = Math.max(0, (it.socketsTotal || 0) - (it.socketsEmpty || 0));
-      const freeCap = Math.max(0, slot.maxSockets - filled);
-      if (freeCap > 0) chips.push(`<span class="mini-chip chip-sock">${freeCap} free rune slot${freeCap > 1 ? 's' : ''}</span>`);
+      const openNow = it.socketsEmpty || 0;
+      const filledNow = it.socketsFilled || 0;
+      const canAdd = it.isCorrupted ? 0 : Math.max(0, slot.maxSockets - (it.socketsTotal || 0));
+      if (openNow > 0) {
+        chips.push(`<span class="mini-chip chip-sock">${openNow} empty socket${openNow > 1 ? 's' : ''}</span>`);
+      }
+      if (canAdd > 0) {
+        chips.push(`<span class="mini-chip">${it.socketsTotal || 0}/${slot.maxSockets} sockets (+${canAdd} Artificer)</span>`);
+      } else if (filledNow > 0 && openNow === 0) {
+        chips.push(`<span class="mini-chip">${filledNow}/${it.socketsTotal} rune${filledNow > 1 ? 's' : ''} filled</span>`);
+      }
     }
     return chips.join('');
   }

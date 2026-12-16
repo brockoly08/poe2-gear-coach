@@ -56,11 +56,10 @@ window.POE2_GEAR_COACH = (function () {
       if (it.specialFlags && it.specialFlags.doublesAccuracy) hasLycosidae = true;
 
       if (slot.isArmor && slot.maxSockets > 0) {
-        // Empty sockets already punched + unpunched capacity (via Artificer's Orbs)
-        const alreadyFilled = Math.max(0, (it.socketsTotal || 0) - (it.socketsEmpty || 0));
-        const potentialOpen = Math.max(0, slot.maxSockets - alreadyFilled);
-        totalArmorEmptySockets += (it.socketsEmpty || 0);
-        totalArmorPotentialSockets += potentialOpen;
+        const openNow = it.socketsEmpty || 0;
+        const canAdd = it.isCorrupted ? 0 : Math.max(0, slot.maxSockets - (it.socketsTotal || 0));
+        totalArmorEmptySockets += openNow;
+        totalArmorPotentialSockets += (openNow + canAdd);
       }
     }
 
@@ -116,9 +115,8 @@ window.POE2_GEAR_COACH = (function () {
       if (!slot.isArmor || slot.maxSockets <= 0) continue;
       const it = items[slot.id];
       if (!it) continue;
-      const filled = Math.max(0, (it.socketsTotal || 0) - (it.socketsEmpty || 0));
       const openNow = it.socketsEmpty || 0;
-      const canAdd = Math.max(0, slot.maxSockets - (it.socketsTotal || 0));
+      const canAdd = it.isCorrupted ? 0 : Math.max(0, slot.maxSockets - (it.socketsTotal || 0));
       const usable = openNow + canAdd;
       if (usable > 0) {
         socketSlots.push({
@@ -170,8 +168,9 @@ window.POE2_GEAR_COACH = (function () {
     // Weapon socket advice
     const wep = items.weapon;
     if (wep && wep.aps > 0) {
-      const filledW = Math.max(0, (wep.socketsTotal || 0) - (wep.socketsEmpty || 0));
-      const usableW = Math.max(0, 2 - filledW);
+      const openW = wep.socketsEmpty || 0;
+      const canAddW = wep.isCorrupted ? 0 : Math.max(0, 2 - (wep.socketsTotal || 0));
+      const usableW = openW + canAddW;
       if (usableW > 0) {
         const isPhys = wep.physDps >= wep.eleDps;
         const runeChoice = (state.weights.flatCold || 0) >= 3 && wep.physDps < 180
@@ -179,8 +178,8 @@ window.POE2_GEAR_COACH = (function () {
           : isPhys ? 'Iron Runes (+20% Phys each)' : 'Greater Glacial / Storm / Desert Runes';
         plan.weaponAdvice = {
           sockets: usableW,
-          artificers: Math.max(0, 2 - (wep.socketsTotal || 0)),
-          text: `Socket ${usableW}x ${runeChoice} into ${wep.name || 'Weapon'} for an instant free DPS jump!`
+          artificers: canAddW,
+          text: `Socket ${usableW}x ${runeChoice} into ${wep.name || 'Weapon'}${canAddW > 0 ? ` (needs ${canAddW} Artificer's)` : ''} for an instant DPS jump!`
         };
       }
     }
