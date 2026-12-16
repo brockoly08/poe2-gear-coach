@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoE 2 1.0 Gear Upgrade Coach — Live Paper-Doll &amp; Weighted Trade Finder</title>
+  <meta name="description" content="Free open-source Path of Exile 2 (1.0) Gear Upgrade Coach. Paste your items with Ctrl+C, set a total budget, get 1-click Weighted Sum Trade links that dynamically recalculate your resistances, life, spirit, and free Rune caps slot by slot." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-badge">PoE 2 • 1.0</div>
+      <div>
+        <h1>Gear Upgrade Coach</h1>
+        <p class="subtitle">Paste gear (Ctrl+C) • Auto-split budget • Live Weighted Sum Trade links • Free Rune cap solver</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnLoadDemo" class="btn btn-gold" title="Load a real Lv 42 Riptide Amazon before upgrades so you can test the entire loop">Load Demo Character</button>
+      <label class="btn btn-secondary file-btn" title="Import any .build file from Build Forge or PoE 2 Build Planner to auto-detect archetype &amp; passives">
+        Import .build
+        <input id="inputBuildFile" type="file" accept=".build,.json" hidden />
+      </label>
+      <a class="btn btn-ghost" href="https://brockoly08.github.io/poe2-build-forge/" target="_blank" rel="noopener">Build Forge &#8599;</a>
+      <button id="btnResetAll" class="btn btn-danger-ghost" title="Clear all pasted items and reset to blank">Reset</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TOP CONTROL DECK: ARCHETYPE, BUDGET & LIVE CHARACTER SHEET -->
+    <section class="panel setup-deck">
+      <div class="setup-row">
+        <div class="field field-wide">
+          <label for="selectProfile">Build Archetype Preset (or Custom)</label>
+          <select id="selectProfile"></select>
+        </div>
+        <div class="field">
+          <label for="selectLeague">Trade League</label>
+          <select id="selectLeague"></select>
+        </div>
+        <div class="field">
+          <label for="selectStage">Current Act / Endgame</label>
+          <select id="selectStage"></select>
+        </div>
+        <div class="field field-sm">
+          <label for="inputLevel">Char Lv</label>
+          <input id="inputLevel" type="number" min="1" max="100" value="42" />
+        </div>
+        <div class="field field-sm">
+          <label for="inputBudget">Total Budget</label>
+          <input id="inputBudget" type="number" min="0" max="9999" step="1" value="15" />
+        </div>
+        <div class="field field-sm">
+          <label for="selectCurrency">Currency</label>
+          <select id="selectCurrency">
+            <option value="exalted">Exalted</option>
+            <option value="divine">Divine</option>
+          </select>
+        </div>
+        <div class="field field-sm">
+          <label for="inputTargetSpirit">Target Spirit</label>
+          <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="90" />
+        </div>
+      </div>
+
+      <div class="setup-flags-row">
+        <div class="flag-group">
+          <span class="flag-label">Defense Base:</span>
+          <select id="selectDefense" class="compact-select">
+            <option value="evasion">Evasion</option>
+            <option value="armour">Armour</option>
+            <option value="es">Energy Shield</option>
+            <option value="ev_es">Evasion / ES</option>
+            <option value="life">Pure Life</option>
+          </select>
+        </div>
+        <label class="toggle-chip" title="Lycosidae doubles all Flat Accuracy Rating -> huge Crit fuel for Amazon">
+          <input id="flagLycosidae" type="checkbox" />
+          <span>Lycosidae (2x Accuracy)</span>
+        </label>
+        <label class="toggle-chip" title="Beastial Skin doubles Body Armour Evasion Rating">
+          <input id="flagBeastial" type="checkbox" />
+          <span>Beastial Skin (2x Chest EV)</span>
+        </label>
+        <label class="toggle-chip" title="Chaos Inoculation: Life = 1, Chaos Immune, Pure Energy Shield">
+          <input id="flagCI" type="checkbox" />
+          <span>Chaos Inoculation (CI)</span>
+        </label>
+        <label class="toggle-chip" title="Filter PoE 2 Trade links to Instant Buyout Only (securable)">
+          <input id="flagInstantBuyout" type="checkbox" />
+          <span>Instant Buyout Only</span>
+        </label>
+        <span id="profileDesc" class="profile-desc"></span>
+      </div>
+
+      <!-- LIVE CHARACTER SHEET -->
+      <div class="sheet-bar">
+        <div class="sheet-header">
+          <span class="sheet-title">Live Character Sheet <small>(Enter current in-game numbers once — auto-updates on every swap!)</small></span>
+          <span id="stagePenaltyTag" class="pill pill-muted">Act 4 Penalty: -30% Ele Res</span>
+        </div>
+        <div class="sheet-grid">
+          <div class="stat-box">
+            <label for="sheetLife">Life</label>
+            <input id="sheetLife" type="number" value="675" />
+            <span id="gapLife" class="stat-hint"></span>
+          </div>
+          <div class="stat-box">
+            <label for="sheetEs">Energy Shield</label>
+            <input id="sheetEs" type="number" value="66" />
+            <span id="gapEs" class="stat-hint"></span>
+          </div>
+          <div class="stat-box">
+            <label for="sheetSpirit">Spirit</label>
+            <input id="sheetSpirit" type="number" value="60" />
+            <span id="gapSpirit" class="stat-hint"></span>
+          </div>
+          <div class="stat-box stat-fire">
+            <label for="sheetFire">Fire Res %</label>
+            <input id="sheetFire" type="number" value="24" />
+            <span id="gapFire" class="stat-hint"></span>
+          </div>
+          <div class="stat-box stat-cold">
+            <label for="sheetCold">Cold Res %</label>
+            <input id="sheetCold" type="number" value="27" />
+            <span id="gapCold" class="stat-hint"></span>
+          </div>
+          <div class="stat-box stat-light">
+            <label for="sheetLight">Light Res %</label>
+            <input id="sheetLight" type="number" value="5" />
+            <span id="gapLight" class="stat-hint"></span>
+          </div>
+          <div class="stat-box stat-chaos">
+            <label for="sheetChaos">Chaos Res %</label>
+            <input id="sheetChaos" type="number" value="9" />
+            <span id="gapChaos" class="stat-hint"></span>
+          </div>
+          <div class="stat-box">
+            <label for="sheetStr">STR</label>
+            <input id="sheetStr" type="number" value="44" />
+            <span id="gapStr" class="stat-hint"></span>
+          </div>
+          <div class="stat-box">
+            <label for="sheetDex">DEX</label>
+            <input id="sheetDex" type="number" value="93" />
+            <span id="gapDex" class="stat-hint"></span>
+          </div>
+          <div class="stat-box">
+            <label for="sheetInt">INT</label>
+            <input id="sheetInt" type="number" value="59" />
+            <span id="gapInt" class="stat-hint"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN 2-COLUMN WORKSPACE -->
+    <div class="workspace">
+      <!-- LEFT COLUMN: QUICK PASTE + 10-SLOT PAPER DOLL -->
+      <section class="left-col">
+        <!-- SMART PASTE BOX -->
+        <div class="panel paste-panel">
+          <div class="panel-head">
+            <h2>1. Smart Paste Any Item <small>(Hover in PoE 2 &rarr; Ctrl+C &rarr; Paste below)</small></h2>
+            <div class="paste-mode-tabs">
+              <button id="tabEquipMode" class="mode-tab active">Equip / Upgrade Slot</button>
+              <button id="tabCompareMode" class="mode-tab">Compare Before Buying</button>
+            </div>
+          </div>
+          <textarea id="smartPasteInput" rows="4" placeholder="Paste any PoE 2 item (Ctrl+C or Ctrl+Alt+C in-game)... Auto-detects slot, DPS, Evasion/Armour/ES, resists, open Prefixes/Suffixes &amp; empty Rune sockets!"></textarea>
+          <div class="paste-controls">
+            <div class="paste-controls-left">
+              <label class="inline-field">
+                <span>Slot:</span>
+                <select id="pasteTargetSlot">
+                  <option value="auto">Auto-Detect</option>
+                  <option value="weapon">Main Hand Weapon</option>
+                  <option value="offhand">Off-Hand</option>
+                  <option value="helmet">Helmet</option>
+                  <option value="chest">Body Armour</option>
+                  <option value="gloves">Gloves</option>
+                  <option value="boots">Boots</option>
+                  <option value="amulet">Amulet</option>
+                  <option value="ring1">Ring 1</option>
+                  <option value="ring2">Ring 2</option>
+                  <option value="belt">Belt</option>
+                </select>
+              </label>
+              <label id="wrapCostPaid" class="inline-field" title="Optional: Enter what you paid for this upgrade to deduct from Total Budget and auto-rebalance remaining slots">
+                <span>Paid:</span>
+                <input id="pasteCostPaid" type="number" min="0" step="0.5" placeholder="0" class="tiny-input" />
+              </label>
+              <label id="wrapSyncSheet" class="toggle-chip compact-chip" title="Automatically add/subtract the stat difference onto your Live Character Sheet when replacing an equipped item">
+                <input id="chkAutoUpdateSheet" type="checkbox" checked />
+                <span>Auto-update sheet diff</span>
+              </label>
+            </div>
+            <div class="paste-controls-right">
+              <button id="btnPasteApply" class="btn btn-gold">Equip Item</button>
+              <button id="btnPasteClear" class="btn btn-ghost">Clear</button>
+            </div>
+          </div>
+          <div id="compareResultBox" class="compare-box hidden"></div>
+        </div>
+
+        <!-- 10-SLOT PAPER DOLL -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>2. Equipped Gear Paper-Doll <small>(Click any slot's Trade button for a live 1-click Weighted Sum search)</small></h2>
+            <span id="gearSummaryBadge" class="pill pill-muted">0 / 10 slots pasted</span>
+          </div>
+          <div id="paperDollGrid" class="paper-doll-grid"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: BUDGET PLAN, PRIORITY QUEUE, RUNE SOLVER, CUSTOM WEIGHTS -->
+      <aside class="right-col">
+        <!-- TOTAL BUDGET ALLOCATOR -->
+        <div class="panel budget-panel">
+          <div class="panel-head">
+            <h2>Total Budget Allocator</h2>
+            <span id="budgetStatusPill" class="pill pill-gold">15 Exalts Pool</span>
+          </div>
+          <div class="budget-metrics">
+            <div class="metric">
+              <span class="metric-label">Total Budget</span>
+              <strong id="metricTotalBudget">15 Ex</strong>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Spent So Far</span>
+              <strong id="metricSpent" class="text-gold">0 Ex</strong>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Est. Plan Cost</span>
+              <strong id="metricEstCost">0 Ex</strong>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Remaining Pool</span>
+              <strong id="metricRemaining" class="text-green">15 Ex</strong>
+            </div>
+          </div>
+          <div class="budget-bar-track">
+            <div id="budgetBarSpent" class="budget-bar-spent" style="width:0%"></div>
+            <div id="budgetBarPlanned" class="budget-bar-planned" style="width:0%"></div>
+          </div>
+          <p class="panel-note">
+            Budget automatically splits across <strong>PRIORITY</strong> &amp; <strong>UPGRADE</strong> slots using bottleneck severity + mod scarcity. Recording what you actually paid re-pools leftovers into remaining slots.
+          </p>
+        </div>
+
+        <!-- PRIORITY SHOPPING ORDER -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Upgrade Priority Queue</h2>
+            <span class="pill pill-muted">Worst bottlenecks first</span>
+          </div>
+          <div id="priorityQueueList" class="priority-list"></div>
+        </div>
+
+        <!-- FREE 0-EXALT RUNE & SOCKET SOLVER -->
+        <div class="panel rune-panel">
+          <div class="panel-head">
+            <h2>Free 0-Exalt Rune &amp; Socket Solver</h2>
+            <span id="runeSocketsPill" class="pill pill-green">0 sockets</span>
+          </div>
+          <div id="runeSolverContent" class="rune-content"></div>
+        </div>
+
+        <!-- CUSTOM STAT WEIGHT EDITOR (BOTH PRESETS + FULL CUSTOM CONTROL!) -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Custom Stat Weights</h2>
+            <button id="btnResetWeights" class="btn btn-xs btn-ghost">Reset to Preset</button>
+          </div>
+          <p class="panel-note">
+            Fine-tune any stat weight (<code>0</code> = ignore). Resistances, Spirit, Life &amp; Attributes still dynamically boost whenever a specific slot has a gap.
+          </p>
+          <div class="weight-filter-tabs">
+            <button class="w-tab active" data-group="all">All</button>
+            <button class="w-tab" data-group="offense">Offense</button>
+            <button class="w-tab" data-group="defense">Defense</button>
+            <button class="w-tab" data-group="resist">Resists</button>
+            <button class="w-tab" data-group="utility">Utility</button>
+            <button class="w-tab" data-group="attr">Attrs</button>
+          </div>
+          <div id="weightsEditorGrid" class="weights-grid"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- TRADE WEIGHT INSPECTOR MODAL -->
+  <div id="weightModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle">Slot Trade Search Breakdown</h3>
+        <button id="btnCloseModal" class="btn btn-xs btn-ghost">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div class="modal-foot">
+        <a id="modalTradeLink" class="btn btn-gold" href="#" target="_blank" rel="noopener">Open in PoE 2 Trade &#8599;</a>
+        <button id="btnCopyTradeUrl" class="btn btn-secondary">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <footer class="footer">
+    <span>PoE 2 1.0 Gear Upgrade Coach — 100% Free, Open-Source &amp; Client-Side (No Backend, No Tracking, Local Auto-Save).</span>
+    <span>Sister tool to <a href="https://brockoly08.github.io/poe2-build-forge/" target="_blank" rel="noopener">PoE 2 1.0 Build Forge</a> • Not affiliated with Grinding Gear Games.</span>
+  </footer>
+
+  <script src="data/stat_ids.js"></script>
+  <script src="data/profiles.js"></script>
+  <script src="parser.js"></script>
+  <script src="coach_engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
