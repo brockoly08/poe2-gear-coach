@@ -1,15 +1,16 @@
-// PoE 2 1.0 Gear Upgrade Coach — Interactive UI Controller & LocalStorage Persistence
+// PoE 2 1.0 Gear Upgrade Coach v1.1 — Instant Paste, Batch Import, PoB 2 Import, Undo & Live Paper-Doll
 
 (function () {
   const DATA = window.POE2_GEAR_DATA;
   const PROFILES = window.POE2_GEAR_PROFILES;
   const PARSER = window.POE2_GEAR_PARSER;
   const COACH = window.POE2_GEAR_COACH;
-  const STORAGE_KEY = 'poe2_gear_coach_state_v1';
+  const STORAGE_KEY = 'poe2_gear_coach_state_v1_1';
 
-  let pasteMode = 'equip'; // 'equip' | 'compare'
+  let pasteMode = 'equip';
   let activeWeightTab = 'all';
   let currentModalUrl = '';
+  let undoStack = []; // in-session undo snapshots
 
   function createDefaultState() {
     const p = PROFILES.archetypes[0];
@@ -22,6 +23,7 @@
       currency: 'exalted',
       targetSpirit: p.targetSpirit,
       defenseType: p.defenseType,
+      bonusRes: 20,
       instantBuyoutOnly: false,
       flags: Object.assign({}, p.flags),
       weights: Object.assign({}, p.weights),
@@ -30,11 +32,12 @@
         fireRes: 40, coldRes: 40, lightRes: 40, chaosRes: 0,
         str: 40, dex: 80, int: 40
       },
-      items: {},        // slotId -> parsed item object
-      pinnedSlots: {},  // slotId -> boolean
-      spentBySlot: {},  // slotId -> number
-      budgetOverrides: {}, // slotId -> number
-      requireSpiritBySlot: {} // slotId -> boolean
+      items: {},
+      pinnedSlots: {},
+      spentBySlot: {},
+      budgetOverrides: {},
+      requireSpiritBySlot: {},
+      history: [] // last 10 swaps
     };
   }
 
@@ -42,7 +45,7 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('poe2_gear_coach_state_v1');
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       return Object.assign(createDefaultState(), parsed);
@@ -57,12 +60,17 @@
     } catch (e) {}
   }
 
+  function pushUndoSnapshot() {
+    undoStack.push(JSON.stringify(state));
+    if (undoStack.length > 20) undoStack.shift();
+  }
+
   function showToast(msg) {
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    showToast._timer = setTimeout(() => el.classList.add('hidden'), 3400);
   }
 
   function currShort() {
@@ -77,20 +85,55 @@
       .replace(/"/g, '&quot;');
   }
 
-  // Populate static dropdowns
+  function flashSheetDeltas(deltas) {
+    const map = [
+      ['boxLife', deltas.life, 'Life', ''],
+      ['boxEs', deltas.es, 'ES', ''],
+      ['boxSpirit', deltas.spirit, 'Spirit', ''],
+      ['boxFire', deltas.fireRes, 'Fire', '%'],
+      ['boxCold', deltas.coldRes, 'Cold', '%'],
+      ['boxLight', deltas.lightRes, 'Light', '%'],
+      ['boxChaos', deltas.chaosRes, 'Chaos', '%'],
+      ['boxStr', deltas.str, 'STR', ''],
+      ['boxDex', deltas.dex, 'DEX', ''],
+      ['boxInt', deltas.int, 'INT', '']
+    ];
+    const summaryParts = [];
+    for (const [boxId, val, lbl, sfx] of map) {
+      const box = document.getElementById(boxId);
+      if (!box) continue;
+      box.classList.remove('flash-up', 'flash-down');
+      if (val && val !== 0) {
+        box.classList.add(val > 0 ? 'flash-up' : 'flash-down');
+        summaryParts.push(`${val > 0 ? '+' : ''}${val}${sfx} ${lbl}`);
+      }
+    }
+    const banner = document.getElementById('sheetDeltaBanner');
+    if (summaryParts.length > 0 && banner) {
+      banner.textContent = 'Last Swap: ' + summaryParts.slice(0, 5).join(' • ');
+      banner.classList.remove('hidden');
+      clearTimeout(flashSheetDeltas._timer);
+      flashSheetDeltas._timer = setTimeout(() => {
+        banner.classList.add('hidden');
+        for (const [boxId] of map) {
+          const b = document.getElementById(boxId);
+          if (b) b.classList.remove('flash-up', 'flash-down');
+        }
+      }, 6000);
+    }
+    return summaryParts;
+  }
+
   function initSelects() {
-    const selProf = document.getElementById('selectProfile');
-    selProf.innerHTML = PROFILES.archetypes.map(p =>
+    document.getElementById('selectProfile').innerHTML = PROFILES.archetypes.map(p =>
       `<option value="${p.id}">${escapeHtml(p.name)}</option>`
     ).join('');
 
-    const selLeague = document.getElementById('selectLeague');
-    selLeague.innerHTML = DATA.leagues.map(l =>
+    document.getElementById('selectLeague').innerHTML = DATA.leagues.map(l =>
       `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`
     ).join('');
 
-    const selStage = document.getElementById('selectStage');
-    selStage.innerHTML = DATA.stages.map(s =>
+    document.getElementById('selectStage').innerHTML = DATA.stages.map(s =>
       `<option value="${s.id}">${escapeHtml(s.label)} (${s.penalty}% Res)</option>`
     ).join('');
   }
@@ -104,6 +147,7 @@
     document.getElementById('selectCurrency').value = state.currency;
     document.getElementById('inputTargetSpirit').value = state.targetSpirit;
     document.getElementById('selectDefense').value = state.defenseType;
+    document.getElementById('inputBonusRes').value = state.bonusRes !== undefined ? state.bonusRes : 20;
     document.getElementById('flagLycosidae').checked = !!state.flags.lycosidae;
     document.getElementById('flagBeastial').checked = !!state.flags.beastialSkin;
     document.getElementById('flagCI').checked = !!state.flags.ci;
@@ -139,6 +183,7 @@
     renderPaperDoll(eff, evaluations, budgetAlloc);
     renderPriorityQueue(eff, evaluations, budgetAlloc);
     renderRuneSolver(runePlan, eff);
+    renderHistoryPanel();
     renderWeightsEditor();
   }
 
@@ -151,7 +196,7 @@
 
   function renderSheetHints(eff) {
     document.getElementById('stagePenaltyTag').textContent =
-      `${eff.stage.label} Penalty: ${eff.stage.penalty}% Ele Res`;
+      `${eff.stage.label.split(' ')[0]} ${eff.stage.label.split(' ')[1] || ''}: ${eff.stage.penalty}% Res`;
 
     if (state.flags.ci) {
       setHint('gapLife', 'CI Active', 'hint-ok');
@@ -234,14 +279,32 @@
   }
 
   function renderPaperDoll(eff, evaluations, budgetAlloc) {
-    const grid = document.getElementById('paperDollGrid');
+    const container = document.getElementById('paperDollGrid');
     const unit = currShort();
     let pastedCount = 0;
 
-    grid.innerHTML = DATA.slots.map(slot => {
-      const it = state.items[slot.id];
-      if (it) pastedCount++;
+    // Identify #1 top bottleneck slot for gold START HERE glow
+    let topSlotId = null;
+    let topSev = 34;
+    for (const slot of DATA.slots) {
+      if (state.items[slot.id]) pastedCount++;
       const ev = evaluations[slot.id];
+      if ((ev.status === 'PRIORITY' || ev.status === 'UPGRADE') && ev.severity > topSev) {
+        topSev = ev.severity;
+        topSlotId = slot.id;
+      }
+    }
+
+    const sections = [
+      { title: 'Weapons & Off-Hand', ids: ['weapon', 'offhand'] },
+      { title: 'Armour', ids: ['helmet', 'chest', 'gloves', 'boots'] },
+      { title: 'Jewelry & Belt', ids: ['amulet', 'belt', 'ring1', 'ring2'] }
+    ];
+
+    const renderSlotCard = (slot) => {
+      const it = state.items[slot.id];
+      const ev = evaluations[slot.id];
+      const isTop = slot.id === topSlotId;
       const isPinned = !!(state.pinnedSlots && state.pinnedSlots[slot.id]);
       const reqSpirit = !!(state.requireSpiritBySlot && state.requireSpiritBySlot[slot.id]);
       const slotBudget = budgetAlloc.bySlot[slot.id] || 0;
@@ -254,7 +317,7 @@
 
       const nameHtml = it
         ? `<div class="slot-item-name rarity-${escapeHtml(it.rarity)}">${escapeHtml(it.name)}${it.reqLevel ? ` <small style="color:#94a3b8;font-weight:400">(Lv ${it.reqLevel})</small>` : ''}</div>`
-        : `<div class="slot-item-name rarity-Empty">Not pasted yet</div>`;
+        : `<div class="slot-item-name rarity-Empty">Not pasted yet (Ctrl+V anytime)</div>`;
 
       const spiritToggleHtml = (['chest', 'amulet'].includes(slot.id) && eff.gaps.spirit > 0)
         ? `<label class="toggle-chip compact-chip" title="Require +Spirit as a hard AND filter on this slot's Trade link">
@@ -263,17 +326,22 @@
            </label>`
         : '';
 
+      const focusHtml = (trade.topTags && trade.topTags.length > 0 && ev.status !== 'KEEP')
+        ? `<div class="slot-focus-row"><span class="focus-label">Search Focus:</span>${trade.topTags.map(t => `<span class="focus-pill">${escapeHtml(t)}</span>`).join('')}</div>`
+        : '';
+
       return `
-        <div class="slot-card status-${ev.status}">
+        <div class="slot-card status-${ev.status} ${isTop ? 'top-bottleneck' : ''}">
           <div class="slot-top">
             <div class="slot-title-wrap">
-              <span class="slot-label">${escapeHtml(slot.label)}${spent > 0 ? ` • Paid ${spent} ${unit}` : ''}</span>
+              <span class="slot-label">${isTop ? '<span style="color:var(--gold)">&#9733; START HERE • </span>' : ''}${escapeHtml(slot.label)}${spent > 0 ? ` • Paid ${spent} ${unit}` : ''}</span>
               ${nameHtml}
             </div>
             <span class="pill pill-${ev.status}">${ev.status}${ev.status !== 'KEEP' && ev.status !== 'EMPTY' ? ` (${ev.severity})` : ''}</span>
           </div>
           <div class="slot-stats-chips">${formatItemChips(slot, it, eff)}</div>
           <p class="slot-reason">${escapeHtml(ev.reasons[0] || '')}</p>
+          ${focusHtml}
           <div class="slot-budget-row">
             <div class="budget-stepper" title="Adjust max price for this slot's 1-click Trade search">
               <button class="btn btn-xs btn-ghost" data-nudge="${slot.id}" data-delta="-1">-1</button>
@@ -291,12 +359,16 @@
           </div>
         </div>
       `;
+    };
+
+    container.innerHTML = sections.map(sec => {
+      const cards = sec.ids.map(id => renderSlotCard(DATA.slots.find(s => s.id === id))).join('');
+      return `<div class="doll-section-title">${sec.title}</div><div class="paper-doll-grid">${cards}</div>`;
     }).join('');
 
     document.getElementById('gearSummaryBadge').textContent = `${pastedCount} / 10 slots pasted`;
 
-    // Bind dynamic card actions
-    grid.querySelectorAll('[data-nudge]').forEach(btn => {
+    container.querySelectorAll('[data-nudge]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sid = btn.getAttribute('data-nudge');
         const delta = Number(btn.getAttribute('data-delta'));
@@ -308,7 +380,7 @@
       });
     });
 
-    grid.querySelectorAll('[data-pin]').forEach(btn => {
+    container.querySelectorAll('[data-pin]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sid = btn.getAttribute('data-pin');
         state.pinnedSlots[sid] = !state.pinnedSlots[sid];
@@ -317,7 +389,7 @@
       });
     });
 
-    grid.querySelectorAll('[data-spirit-slot]').forEach(chk => {
+    container.querySelectorAll('[data-spirit-slot]').forEach(chk => {
       chk.addEventListener('change', () => {
         const sid = chk.getAttribute('data-spirit-slot');
         state.requireSpiritBySlot[sid] = chk.checked;
@@ -325,15 +397,16 @@
       });
     });
 
-    grid.querySelectorAll('[data-inspect]').forEach(btn => {
+    container.querySelectorAll('[data-inspect]').forEach(btn => {
       btn.addEventListener('click', () => {
         openWeightInspector(btn.getAttribute('data-inspect'), eff, budgetAlloc);
       });
     });
 
-    grid.querySelectorAll('[data-clear-slot]').forEach(btn => {
+    container.querySelectorAll('[data-clear-slot]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sid = btn.getAttribute('data-clear-slot');
+        pushUndoSnapshot();
         delete state.items[sid];
         delete state.spentBySlot[sid];
         delete state.budgetOverrides[sid];
@@ -352,7 +425,7 @@
       .sort((a, b) => b.ev.severity - a.ev.severity);
 
     if (ranked.length === 0) {
-      list.innerHTML = `<div class="panel-note">No urgent upgrade bottlenecks detected! Paste items on the left or save your Exalts for your next level breakpoint.</div>`;
+      list.innerHTML = `<div class="panel-note" style="margin:0;">No urgent upgrade bottlenecks detected! Paste items or save Exalts for your next level breakpoint.</div>`;
       return;
     }
 
@@ -376,14 +449,14 @@
     }).join('');
   }
 
-  function renderRuneSolver(plan, eff) {
+  function renderRuneSolver(plan) {
     const pill = document.getElementById('runeSocketsPill');
     const box = document.getElementById('runeSolverContent');
     pill.textContent = `${plan.totalSocketsAvailable} armor socket${plan.totalSocketsAvailable === 1 ? '' : 's'} free`;
 
     const parts = [];
     if (plan.totalSocketsAvailable === 0 && !plan.weaponAdvice) {
-      parts.push(`<div class="panel-note">Paste your equipped armor/weapon to calculate free 0-Exalt Rune upgrades.</div>`);
+      parts.push(`<div class="panel-note" style="margin:0;">Paste your equipped armor/weapon to calculate free 0-Exalt Rune upgrades.</div>`);
     } else {
       if (plan.armorAssignments.length > 0) {
         parts.push(`<div class="panel-note" style="margin:0;">Available across your armor (${plan.artificersNeeded > 0 ? `needs ${plan.artificersNeeded} Artificer's Orb${plan.artificersNeeded > 1 ? 's' : ''}` : 'all sockets ready!'}):</div>`);
@@ -406,6 +479,24 @@
     box.innerHTML = parts.join('');
   }
 
+  function renderHistoryPanel() {
+    const list = document.getElementById('upgradeHistoryList');
+    const btnUndo = document.getElementById('btnUndoLast');
+    btnUndo.disabled = undoStack.length === 0;
+
+    if (!state.history || state.history.length === 0) {
+      list.innerHTML = `<div class="panel-note" style="margin:0;">Swaps &amp; stat gains appear here with 1-click Undo.</div>`;
+      return;
+    }
+
+    list.innerHTML = state.history.slice(0, 8).map(h => `
+      <div class="history-row">
+        <div><strong>${escapeHtml(h.slotShort)}:</strong> ${escapeHtml(h.label)} ${h.cost ? `<span style="color:var(--gold)">(${h.cost} ${currShort()})</span>` : ''}</div>
+        ${h.summary ? `<div class="history-deltas">${escapeHtml(h.summary)}</div>` : ''}
+      </div>
+    `).join('');
+  }
+
   function renderWeightsEditor() {
     const grid = document.getElementById('weightsEditorGrid');
     const entries = Object.entries(DATA.stats).filter(([k, m]) =>
@@ -425,8 +516,7 @@
     grid.querySelectorAll('[data-weight-key]').forEach(inp => {
       inp.addEventListener('change', () => {
         const k = inp.getAttribute('data-weight-key');
-        const v = Math.max(0, Number(inp.value) || 0);
-        state.weights[k] = v;
+        state.weights[k] = Math.max(0, Number(inp.value) || 0);
         renderAll();
       });
     });
@@ -462,62 +552,111 @@
     document.getElementById('weightModal').classList.remove('hidden');
   }
 
+  // Smart Ring 1-first slot resolver
+  function resolveTargetSlot(item, manualSlot) {
+    if (manualSlot && manualSlot !== 'auto') return manualSlot;
+    let slotId = item.detectedSlot;
+    if (!slotId) return null;
+    if (slotId === 'ring1' || slotId === 'ring2') {
+      if (!state.items.ring1) return 'ring1';
+      if (!state.items.ring2) return 'ring2';
+      // Both filled: if ring1 is a pinned/kept unique (e.g. Polcirkeln), default upgrades to ring2!
+      if (state.pinnedSlots.ring1 || (state.items.ring1.uniqueInfo && state.level <= state.items.ring1.uniqueInfo.keepUntil)) {
+        return 'ring2';
+      }
+      return 'ring1';
+    }
+    return slotId;
+  }
+
+  function applyEquipList(rawText, manualSlot, paidVal) {
+    const items = PARSER.parseBatchItems(rawText, manualSlot === 'auto' ? null : manualSlot);
+    if (items.length === 0) {
+      showToast('Could not read item text — make sure you copied with Ctrl+C in PoE 2.');
+      return false;
+    }
+
+    const autoSync = document.getElementById('chkAutoUpdateSheet').checked;
+    const eff = COACH.computeEffectiveStats(state);
+
+    if (pasteMode === 'compare' && items.length === 1) {
+      const slotId = resolveTargetSlot(items[0], manualSlot);
+      if (!slotId) {
+        showToast('Pick a Slot from the dropdown to compare this item.');
+        return false;
+      }
+      const cmp = COACH.compareCandidate(slotId, items[0], state, eff);
+      renderCompareBox(slotId, items[0], cmp);
+      return true;
+    }
+
+    pushUndoSnapshot();
+    let equippedCount = 0;
+    let lastDeltas = null;
+
+    for (const item of items) {
+      const slotId = resolveTargetSlot(item, items.length === 1 ? manualSlot : 'auto');
+      if (!slotId) continue;
+
+      const oldItem = state.items[slotId];
+      let summaryStr = '';
+      if (autoSync && oldItem) {
+        const cmp = COACH.compareCandidate(slotId, item, state, COACH.computeEffectiveStats(state));
+        state.sheet = Object.assign({}, cmp.newSheet);
+        lastDeltas = cmp.deltas;
+        summaryStr = flashSheetDeltas(cmp.deltas).slice(0, 4).join(' • ');
+      }
+
+      state.items[slotId] = item;
+      if (item.specialFlags && item.specialFlags.doublesAccuracy) state.flags.lycosidae = true;
+
+      const slotMeta = DATA.slots.find(s => s.id === slotId);
+      const itemCost = (items.length === 1 && paidVal > 0) ? paidVal : 0;
+      if (itemCost > 0) {
+        state.spentBySlot[slotId] = (state.spentBySlot[slotId] || 0) + itemCost;
+        delete state.budgetOverrides[slotId];
+      }
+
+      state.history = state.history || [];
+      state.history.unshift({
+        slotShort: slotMeta ? slotMeta.short : slotId,
+        label: oldItem ? `${oldItem.name} -> ${item.name}` : `Equipped ${item.name}`,
+        cost: itemCost,
+        summary: summaryStr
+      });
+      if (state.history.length > 12) state.history.pop();
+      equippedCount++;
+    }
+
+    if (equippedCount === 0) {
+      undoStack.pop();
+      showToast('Could not detect slot — choose a Slot from the dropdown.');
+      return false;
+    }
+
+    document.getElementById('smartPasteInput').value = '';
+    document.getElementById('pasteCostPaid').value = '';
+    document.getElementById('compareResultBox').classList.add('hidden');
+    syncInputsFromState();
+    renderAll();
+
+    if (equippedCount > 1) {
+      showToast(`Batch-equipped ${equippedCount} items! Click "Auto-Fill From Gear" if you want resists recalculated.`);
+    } else {
+      showToast(`Equipped ${items[0].name}${paidVal > 0 ? ` (${paidVal} ${currShort()} logged)` : ''}!`);
+    }
+    return true;
+  }
+
   function handlePasteAction() {
     const raw = document.getElementById('smartPasteInput').value;
     if (!raw.trim()) {
       showToast('Paste a PoE 2 item first (Ctrl+C in-game).');
       return;
     }
-
     const manualSlot = document.getElementById('pasteTargetSlot').value;
-    const item = PARSER.parseItem(raw, manualSlot === 'auto' ? null : manualSlot);
-    if (!item || !item.name) {
-      showToast('Could not read item text — make sure you copied with Ctrl+C in PoE 2.');
-      return;
-    }
-
-    let slotId = manualSlot !== 'auto' ? manualSlot : item.detectedSlot;
-    if (!slotId) {
-      showToast('Could not auto-detect slot — please pick a Slot from the dropdown.');
-      return;
-    }
-    // If ring auto-detected and ring1 is empty while ring2 is filled, prefer empty slot; otherwise default ring2
-    if (manualSlot === 'auto' && slotId === 'ring2' && !state.items.ring1 && state.items.ring2) {
-      slotId = 'ring1';
-    }
-
-    const eff = COACH.computeEffectiveStats(state);
-
-    if (pasteMode === 'compare') {
-      const cmp = COACH.compareCandidate(slotId, item, state, eff);
-      renderCompareBox(slotId, item, cmp);
-      return;
-    }
-
-    // Equip mode
-    const autoSync = document.getElementById('chkAutoUpdateSheet').checked;
-    const oldItem = state.items[slotId];
-    if (autoSync && oldItem) {
-      const cmp = COACH.compareCandidate(slotId, item, state, eff);
-      state.sheet = Object.assign({}, cmp.newSheet);
-    }
-
-    state.items[slotId] = item;
-    if (item.specialFlags && item.specialFlags.doublesAccuracy) state.flags.lycosidae = true;
-
     const paidVal = Number(document.getElementById('pasteCostPaid').value) || 0;
-    if (paidVal > 0) {
-      state.spentBySlot[slotId] = (state.spentBySlot[slotId] || 0) + paidVal;
-      delete state.budgetOverrides[slotId];
-    }
-
-    document.getElementById('smartPasteInput').value = '';
-    document.getElementById('pasteCostPaid').value = '';
-    document.getElementById('compareResultBox').classList.add('hidden');
-
-    syncInputsFromState();
-    renderAll();
-    showToast(`Equipped ${item.name} in ${slotId.toUpperCase()}${paidVal > 0 ? ` (${paidVal} ${currShort()} logged)` : ''}!`);
+    applyEquipList(raw, manualSlot, paidVal);
   }
 
   function renderCompareBox(slotId, item, cmp) {
@@ -576,6 +715,8 @@
     const btnEq = document.getElementById('btnEquipCompared');
     if (btnEq) {
       btnEq.addEventListener('click', () => {
+        pushUndoSnapshot();
+        const oldItem = state.items[slotId];
         state.sheet = Object.assign({}, cmp.newSheet);
         state.items[slotId] = item;
         if (item.specialFlags && item.specialFlags.doublesAccuracy) state.flags.lycosidae = true;
@@ -584,16 +725,25 @@
           state.spentBySlot[slotId] = (state.spentBySlot[slotId] || 0) + paidVal;
           delete state.budgetOverrides[slotId];
         }
+        const summary = flashSheetDeltas(cmp.deltas).slice(0, 4).join(' • ');
+        state.history = state.history || [];
+        state.history.unshift({
+          slotShort: slot.short,
+          label: oldItem ? `${oldItem.name} -> ${item.name}` : `Equipped ${item.name}`,
+          cost: paidVal,
+          summary
+        });
         document.getElementById('smartPasteInput').value = '';
         box.classList.add('hidden');
         syncInputsFromState();
         renderAll();
-        showToast(`Equipped ${item.name} in ${slotId.toUpperCase()} & synced live sheet!`);
+        showToast(`Equipped ${item.name} in ${slot.short} & synced live sheet!`);
       });
     }
   }
 
   function loadDemoCharacter() {
+    pushUndoSnapshot();
     const sample = PROFILES.sampleCharacter;
     const prof = COACH.getProfile(sample.profileId);
     state = createDefaultState();
@@ -613,10 +763,110 @@
     }
     syncInputsFromState();
     renderAll();
-    showToast('Loaded Lv 42 Riptide Amazon demo! Click any Trade link or paste an upgrade.');
+    showToast('Loaded Lv 42 Riptide Amazon demo! Start at the glowing #1 slot.');
   }
 
   function bindEvents() {
+    // Collapsible Build Settings drawer
+    document.getElementById('btnToggleSettings').addEventListener('click', () => {
+      const drawer = document.getElementById('advancedSettingsDrawer');
+      const btn = document.getElementById('btnToggleSettings');
+      const isHidden = drawer.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', String(!isHidden));
+      btn.innerHTML = isHidden ? 'Build Settings &#9662;' : 'Build Settings &#9652;';
+    });
+
+    // Global Instant Ctrl+V Anywhere on Page
+    document.addEventListener('paste', (e) => {
+      const instantOn = document.getElementById('chkGlobalPaste').checked;
+      if (!instantOn) return;
+      // Do not hijack paste when user is inside PoB modal or regular inputs/textareas (except smartPasteInput when empty!)
+      const active = document.activeElement;
+      const pobModalOpen = !document.getElementById('pobModal').classList.contains('hidden');
+      if (pobModalOpen) return;
+      if (active && (active.tagName === 'INPUT' || (active.tagName === 'TEXTAREA' && active.id !== 'smartPasteInput'))) return;
+
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      if (!text || !/Item Class:|Rarity:/i.test(text)) return;
+
+      e.preventDefault();
+      const manualSlot = document.getElementById('pasteTargetSlot').value;
+      const paidVal = Number(document.getElementById('pasteCostPaid').value) || 0;
+      applyEquipList(text, manualSlot, paidVal);
+    });
+
+    // 1-Click Auto-Fill Sheet From Pasted Gear + Act
+    document.getElementById('btnEstimateSheet').addEventListener('click', () => {
+      pushUndoSnapshot();
+      const bonusRes = Number(document.getElementById('inputBonusRes').value) || 0;
+      state.bonusRes = bonusRes;
+      state.sheet = COACH.estimateSheetFromGear(state, bonusRes);
+      syncInputsFromState();
+      renderAll();
+      showToast('Auto-calculated Resists, Spirit & rough Life from your pasted gear + Act penalty!');
+    });
+
+    // 1-Click Undo
+    document.getElementById('btnUndoLast').addEventListener('click', () => {
+      if (undoStack.length === 0) return;
+      state = JSON.parse(undoStack.pop());
+      syncInputsFromState();
+      renderAll();
+      showToast('Undid last swap!');
+    });
+
+    // PoB 2 Import Modal
+    const closePob = () => {
+      document.getElementById('pobModal').classList.add('hidden');
+      document.getElementById('pobErrorMsg').classList.add('hidden');
+    };
+    document.getElementById('btnOpenPobModal').addEventListener('click', () => {
+      document.getElementById('pobModal').classList.remove('hidden');
+      document.getElementById('inputPobCode').focus();
+    });
+    document.getElementById('btnClosePobModal').addEventListener('click', closePob);
+    document.getElementById('btnCancelPobModal').addEventListener('click', closePob);
+    document.getElementById('pobModal').addEventListener('click', (e) => { if (e.target.id === 'pobModal') closePob(); });
+
+    document.getElementById('btnRunPobImport').addEventListener('click', async () => {
+      const code = document.getElementById('inputPobCode').value;
+      const errBox = document.getElementById('pobErrorMsg');
+      errBox.classList.add('hidden');
+      try {
+        const res = await PARSER.parsePoBCode(code);
+        pushUndoSnapshot();
+        const prof = COACH.getProfile(res.profileId);
+        state.profileId = prof.id;
+        state.level = res.level;
+        state.stageId = res.level >= 78 ? 'maps_endgame' : res.level >= 65 ? 'maps_early' : res.level >= 53 ? 'act5' : res.level >= 42 ? 'act4' : 'act3';
+        state.defenseType = prof.defenseType;
+        state.targetSpirit = prof.targetSpirit;
+        state.weights = Object.assign({}, prof.weights);
+        state.flags = Object.assign({}, prof.flags);
+        state.items = res.items;
+        for (const it of Object.values(res.items)) {
+          if (it.specialFlags && it.specialFlags.doublesAccuracy) state.flags.lycosidae = true;
+        }
+        state.sheet = COACH.estimateSheetFromGear(state, state.bonusRes || 20);
+        // If PoB XML included calculated Life/Resists, prefer them!
+        if (res.playerStats.Life > 0) state.sheet.life = Math.round(res.playerStats.Life);
+        if (res.playerStats.EnergyShield > 0) state.sheet.es = Math.round(res.playerStats.EnergyShield);
+        if (!isNaN(res.playerStats.FireResist)) state.sheet.fireRes = Math.round(res.playerStats.FireResist);
+        if (!isNaN(res.playerStats.ColdResist)) state.sheet.coldRes = Math.round(res.playerStats.ColdResist);
+        if (!isNaN(res.playerStats.LightningResist)) state.sheet.lightRes = Math.round(res.playerStats.LightningResist);
+        if (!isNaN(res.playerStats.ChaosResist)) state.sheet.chaosRes = Math.round(res.playerStats.ChaosResist);
+
+        document.getElementById('inputPobCode').value = '';
+        closePob();
+        syncInputsFromState();
+        renderAll();
+        showToast(`Imported PoB 2 (${res.ascendName}, Lv ${res.level}, ${Object.keys(res.items).length} gear slots)!`);
+      } catch (err) {
+        errBox.textContent = err.message || 'Failed to decode PoB 2 code.';
+        errBox.classList.remove('hidden');
+      }
+    });
+
     document.getElementById('selectProfile').addEventListener('change', (e) => {
       const p = COACH.getProfile(e.target.value);
       state.profileId = p.id;
@@ -636,6 +886,7 @@
     document.getElementById('selectCurrency').addEventListener('change', (e) => { state.currency = e.target.value; state.budgetOverrides = {}; renderAll(); });
     document.getElementById('inputTargetSpirit').addEventListener('change', (e) => { state.targetSpirit = Math.max(0, Number(e.target.value) || 0); renderAll(); });
     document.getElementById('selectDefense').addEventListener('change', (e) => { state.defenseType = e.target.value; renderAll(); });
+    document.getElementById('inputBonusRes').addEventListener('change', (e) => { state.bonusRes = Number(e.target.value) || 0; saveState(); });
 
     document.getElementById('flagLycosidae').addEventListener('change', (e) => { state.flags.lycosidae = e.target.checked; renderAll(); });
     document.getElementById('flagBeastial').addEventListener('change', (e) => { state.flags.beastialSkin = e.target.checked; renderAll(); });
@@ -663,7 +914,7 @@
       pasteMode = 'equip';
       document.getElementById('tabEquipMode').classList.add('active');
       document.getElementById('tabCompareMode').classList.remove('active');
-      document.getElementById('btnPasteApply').textContent = 'Equip Item';
+      document.getElementById('btnPasteApply').textContent = 'Equip Item(s)';
       document.getElementById('wrapCostPaid').classList.remove('hidden');
       document.getElementById('wrapSyncSheet').classList.remove('hidden');
       document.getElementById('compareResultBox').classList.add('hidden');
@@ -686,6 +937,7 @@
 
     document.getElementById('btnLoadDemo').addEventListener('click', loadDemoCharacter);
     document.getElementById('btnResetAll').addEventListener('click', () => {
+      pushUndoSnapshot();
       state = createDefaultState();
       syncInputsFromState();
       renderAll();
@@ -714,10 +966,8 @@
       const reader = new FileReader();
       reader.onload = () => {
         const res = PARSER.parseBuildFile(reader.result);
-        if (!res) {
-          showToast('Invalid .build file.');
-          return;
-        }
+        if (!res) { showToast('Invalid .build file.'); return; }
+        pushUndoSnapshot();
         const p = COACH.getProfile(res.profileId);
         state.profileId = p.id;
         state.defenseType = p.defenseType;

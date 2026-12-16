@@ -533,6 +533,59 @@ window.POE2_GEAR_COACH = (function () {
     return { weights: dyn, without, gapsWithout: { gFire, gCold, gLight, gLife, gSpirit }, notes };
   }
 
+  // 1-Click Sheet Estimator from Pasted Gear + Act/Stage + Campaign Spirit (saves typing 10 numbers!)
+  function estimateSheetFromGear(state, bonusTreeRes) {
+    const stage = getStage(state.stageId);
+    const bonusRes = Number(bonusTreeRes) || 0;
+    const lvl = Math.max(1, Number(state.level) || 42);
+
+    // Base campaign Spirit milestones in PoE 2 1.0: Act 1-2 = 30, Act 3-5 = 60, Act 6/Maps = 100
+    const baseSpirit = ['act1', 'act2'].includes(stage.id)
+      ? 30
+      : ['act3', 'act4', 'act5'].includes(stage.id)
+        ? 60
+        : 100;
+
+    let gearLife = 0, gearEs = 0, gearSpirit = 0;
+    let gearFire = 0, gearCold = 0, gearLight = 0, gearChaos = 0;
+    let gearStr = 0, gearDex = 0, gearInt = 0;
+
+    for (const slot of DATA.slots) {
+      const it = state.items[slot.id];
+      if (!it) continue;
+      gearLife += (it.stats.life || 0);
+      gearEs += (it.es || 0) + (it.stats.esGlobal || 0);
+      gearSpirit += (it.stats.spirit || 0);
+      gearFire += (it.stats.fireRes || 0);
+      gearCold += (it.stats.coldRes || 0);
+      gearLight += (it.stats.lightRes || 0);
+      gearChaos += (it.stats.chaosRes || 0);
+      gearStr += (it.stats.str || 0);
+      gearDex += (it.stats.dex || 0);
+      gearInt += (it.stats.int || 0);
+    }
+
+    // PoE 2 base Life = ~40 + 12*level + 2*STR; attributes baseline ~30-50 from tree by mid-campaign
+    const baseAttr = Math.min(80, Math.round(15 + lvl * 0.9));
+    const estStr = Math.max(state.sheet.str || 0, 20 + gearStr);
+    const estDex = Math.max(state.sheet.dex || 0, baseAttr + gearDex);
+    const estInt = Math.max(state.sheet.int || 0, 25 + gearInt);
+    const estLife = state.flags.ci ? 1 : Math.round(45 + (lvl * 12) + (estStr * 2) + gearLife);
+
+    return {
+      life: estLife,
+      es: Math.round(gearEs),
+      spirit: baseSpirit + gearSpirit,
+      fireRes: stage.penalty + bonusRes + gearFire,
+      coldRes: stage.penalty + bonusRes + gearCold,
+      lightRes: stage.penalty + bonusRes + gearLight,
+      chaosRes: gearChaos,
+      str: estStr,
+      dex: estDex,
+      int: estInt
+    };
+  }
+
   // Generate 1-Click Official PoE 2 Trade ?q= URL
   function buildTradeUrl(slotId, state, eff, budgetAlloc, options) {
     const opts = options || {};
@@ -591,6 +644,7 @@ window.POE2_GEAR_COACH = (function () {
           minDps,
           maxPrice,
           weightsUsed: {},
+          topTags: [`Sort: ${dpsKey.toUpperCase()}`, `Min ${minDps}+ DPS`],
           notes: [`Sorted by highest ${dpsKey.toUpperCase()} (floor: ${minDps}+ DPS, max Lv ${maxLvl}, <= ${maxPrice} ${state.currency}).`]
         };
       }
@@ -647,11 +701,17 @@ window.POE2_GEAR_COACH = (function () {
     const weightGroupIndex = statGroups.length - 1;
     queryObj.sort[`statgroup.${weightGroupIndex}`] = 'desc';
 
+    const topTags = Object.entries(weights)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k, w]) => `${DATA.stats[k].short} ${w}`);
+
     return {
       url: `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(JSON.stringify(queryObj))}`,
       mode: 'WEIGHTED_SUM',
       maxPrice,
       weightsUsed: weights,
+      topTags,
       notes
     };
   }
@@ -722,6 +782,7 @@ window.POE2_GEAR_COACH = (function () {
     getStage,
     getProfile,
     computeEffectiveStats,
+    estimateSheetFromGear,
     solveFreeRunes,
     evaluateSlot,
     allocateBudget,

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PoE 2 1.0 Gear Upgrade Coach — Live Paper-Doll &amp; Weighted Trade Finder</title>
-  <meta name="description" content="Free open-source Path of Exile 2 (1.0) Gear Upgrade Coach. Paste your items with Ctrl+C, set a total budget, get 1-click Weighted Sum Trade links that dynamically recalculate your resistances, life, spirit, and free Rune caps slot by slot." />
+  <meta name="description" content="Free open-source Path of Exile 2 (1.0) Gear Upgrade Coach. Instant Ctrl+V gear paste or PoB 2 import, auto-split total budget, 1-click Weighted Sum trade links, and free Rune cap solver." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,12 +12,13 @@
     <div class="topbar-left">
       <div class="brand-badge">PoE 2 • 1.0</div>
       <div>
-        <h1>Gear Upgrade Coach</h1>
-        <p class="subtitle">Paste gear (Ctrl+C) • Auto-split budget • Live Weighted Sum Trade links • Free Rune cap solver</p>
+        <h1>Gear Upgrade Coach <span class="ver-tag">v1.1</span></h1>
+        <p class="subtitle">Instant Ctrl+V gear paste or PoB 2 import • Auto-split budget • Live Weighted Trade links • Free Rune cap solver</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <button id="btnLoadDemo" class="btn btn-gold" title="Load a real Lv 42 Riptide Amazon before upgrades so you can test the entire loop">Load Demo Character</button>
+      <button id="btnLoadDemo" class="btn btn-gold" title="Load a real Lv 42 Riptide Amazon before upgrades so you can test the entire loop">Load Demo</button>
+      <button id="btnOpenPobModal" class="btn btn-secondary" title="Paste a Path of Building 2 export string to populate all 10 gear slots in 1 second">Import PoB 2</button>
       <label class="btn btn-secondary file-btn" title="Import any .build file from Build Forge or PoE 2 Build Planner to auto-detect archetype &amp; passives">
         Import .build
         <input id="inputBuildFile" type="file" accept=".build,.json" hidden />
@@ -28,16 +29,12 @@
   </header>
 
   <main class="container">
-    <!-- TOP CONTROL DECK: ARCHETYPE, BUDGET & LIVE CHARACTER SHEET -->
+    <!-- COMPACT TOP SETUP DECK -->
     <section class="panel setup-deck">
       <div class="setup-row">
         <div class="field field-wide">
-          <label for="selectProfile">Build Archetype Preset (or Custom)</label>
+          <label for="selectProfile">Build Archetype (or Custom)</label>
           <select id="selectProfile"></select>
-        </div>
-        <div class="field">
-          <label for="selectLeague">Trade League</label>
-          <select id="selectLeague"></select>
         </div>
         <div class="field">
           <label for="selectStage">Current Act / Endgame</label>
@@ -58,15 +55,20 @@
             <option value="divine">Divine</option>
           </select>
         </div>
-        <div class="field field-sm">
-          <label for="inputTargetSpirit">Target Spirit</label>
-          <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="90" />
+        <div class="field field-auto">
+          <label>&nbsp;</label>
+          <button id="btnToggleSettings" class="btn btn-secondary" aria-expanded="false">Build Settings &#9662;</button>
         </div>
       </div>
 
-      <div class="setup-flags-row">
+      <!-- COLLAPSIBLE ADVANCED BUILD SETTINGS -->
+      <div id="advancedSettingsDrawer" class="setup-flags-row hidden">
         <div class="flag-group">
-          <span class="flag-label">Defense Base:</span>
+          <span class="flag-label">League:</span>
+          <select id="selectLeague" class="compact-select"></select>
+        </div>
+        <div class="flag-group">
+          <span class="flag-label">Defense:</span>
           <select id="selectDefense" class="compact-select">
             <option value="evasion">Evasion</option>
             <option value="armour">Armour</option>
@@ -74,6 +76,10 @@
             <option value="ev_es">Evasion / ES</option>
             <option value="life">Pure Life</option>
           </select>
+        </div>
+        <div class="flag-group">
+          <span class="flag-label">Target Spirit:</span>
+          <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="90" class="tiny-input" />
         </div>
         <label class="toggle-chip" title="Lycosidae doubles all Flat Accuracy Rating -> huge Crit fuel for Amazon">
           <input id="flagLycosidae" type="checkbox" />
@@ -97,58 +103,68 @@
       <!-- LIVE CHARACTER SHEET -->
       <div class="sheet-bar">
         <div class="sheet-header">
-          <span class="sheet-title">Live Character Sheet <small>(Enter current in-game numbers once — auto-updates on every swap!)</small></span>
-          <span id="stagePenaltyTag" class="pill pill-muted">Act 4 Penalty: -30% Ele Res</span>
+          <div class="sheet-header-left">
+            <span class="sheet-title">Live Sheet</span>
+            <span id="stagePenaltyTag" class="pill pill-muted">Act 4: -30% Res</span>
+            <span id="sheetDeltaBanner" class="delta-banner hidden"></span>
+          </div>
+          <div class="sheet-header-right">
+            <label class="inline-field" title="Optional: Extra resistances from campaign quests or passive tree (e.g. +20% from Act bosses)">
+              <span>+Tree/Quest Res %:</span>
+              <input id="inputBonusRes" type="number" min="0" max="100" value="20" class="tiny-input" />
+            </label>
+            <button id="btnEstimateSheet" class="btn btn-xs btn-secondary" title="Auto-calculate your Resists, Spirit &amp; rough Life from your pasted gear + Act penalty (zero manual typing!)">Auto-Fill From Gear</button>
+          </div>
         </div>
         <div class="sheet-grid">
-          <div class="stat-box">
+          <div class="stat-box" id="boxLife">
             <label for="sheetLife">Life</label>
-            <input id="sheetLife" type="number" value="675" />
+            <input id="sheetLife" type="number" value="850" />
             <span id="gapLife" class="stat-hint"></span>
           </div>
-          <div class="stat-box">
-            <label for="sheetEs">Energy Shield</label>
-            <input id="sheetEs" type="number" value="66" />
+          <div class="stat-box" id="boxEs">
+            <label for="sheetEs">ES</label>
+            <input id="sheetEs" type="number" value="0" />
             <span id="gapEs" class="stat-hint"></span>
           </div>
-          <div class="stat-box">
+          <div class="stat-box" id="boxSpirit">
             <label for="sheetSpirit">Spirit</label>
             <input id="sheetSpirit" type="number" value="60" />
             <span id="gapSpirit" class="stat-hint"></span>
           </div>
-          <div class="stat-box stat-fire">
-            <label for="sheetFire">Fire Res %</label>
-            <input id="sheetFire" type="number" value="24" />
+          <div class="stat-box stat-fire" id="boxFire">
+            <label for="sheetFire">Fire %</label>
+            <input id="sheetFire" type="number" value="40" />
             <span id="gapFire" class="stat-hint"></span>
           </div>
-          <div class="stat-box stat-cold">
-            <label for="sheetCold">Cold Res %</label>
-            <input id="sheetCold" type="number" value="27" />
+          <div class="stat-box stat-cold" id="boxCold">
+            <label for="sheetCold">Cold %</label>
+            <input id="sheetCold" type="number" value="40" />
             <span id="gapCold" class="stat-hint"></span>
           </div>
-          <div class="stat-box stat-light">
-            <label for="sheetLight">Light Res %</label>
-            <input id="sheetLight" type="number" value="5" />
+          <div class="stat-box stat-light" id="boxLight">
+            <label for="sheetLight">Light %</label>
+            <input id="sheetLight" type="number" value="40" />
             <span id="gapLight" class="stat-hint"></span>
           </div>
-          <div class="stat-box stat-chaos">
-            <label for="sheetChaos">Chaos Res %</label>
-            <input id="sheetChaos" type="number" value="9" />
+          <div class="stat-box stat-chaos" id="boxChaos">
+            <label for="sheetChaos">Chaos %</label>
+            <input id="sheetChaos" type="number" value="0" />
             <span id="gapChaos" class="stat-hint"></span>
           </div>
-          <div class="stat-box">
+          <div class="stat-box" id="boxStr">
             <label for="sheetStr">STR</label>
-            <input id="sheetStr" type="number" value="44" />
+            <input id="sheetStr" type="number" value="40" />
             <span id="gapStr" class="stat-hint"></span>
           </div>
-          <div class="stat-box">
+          <div class="stat-box" id="boxDex">
             <label for="sheetDex">DEX</label>
-            <input id="sheetDex" type="number" value="93" />
+            <input id="sheetDex" type="number" value="80" />
             <span id="gapDex" class="stat-hint"></span>
           </div>
-          <div class="stat-box">
+          <div class="stat-box" id="boxInt">
             <label for="sheetInt">INT</label>
-            <input id="sheetInt" type="number" value="59" />
+            <input id="sheetInt" type="number" value="40" />
             <span id="gapInt" class="stat-hint"></span>
           </div>
         </div>
@@ -157,18 +173,17 @@
 
     <!-- MAIN 2-COLUMN WORKSPACE -->
     <div class="workspace">
-      <!-- LEFT COLUMN: QUICK PASTE + 10-SLOT PAPER DOLL -->
+      <!-- LEFT COLUMN: QUICK PASTE + GROUPED 10-SLOT PAPER DOLL -->
       <section class="left-col">
-        <!-- SMART PASTE BOX -->
         <div class="panel paste-panel">
           <div class="panel-head">
-            <h2>1. Smart Paste Any Item <small>(Hover in PoE 2 &rarr; Ctrl+C &rarr; Paste below)</small></h2>
+            <h2>1. Rapid Gear Paste <small>(Press <strong>Ctrl+V anywhere on page</strong> for instant equip, or batch-paste multiple items!)</small></h2>
             <div class="paste-mode-tabs">
-              <button id="tabEquipMode" class="mode-tab active">Equip / Upgrade Slot</button>
+              <button id="tabEquipMode" class="mode-tab active">Equip / Upgrade</button>
               <button id="tabCompareMode" class="mode-tab">Compare Before Buying</button>
             </div>
           </div>
-          <textarea id="smartPasteInput" rows="4" placeholder="Paste any PoE 2 item (Ctrl+C or Ctrl+Alt+C in-game)... Auto-detects slot, DPS, Evasion/Armour/ES, resists, open Prefixes/Suffixes &amp; empty Rune sockets!"></textarea>
+          <textarea id="smartPasteInput" rows="3" placeholder="Tip: Just press Ctrl+V anywhere on the page after copying an item in PoE 2! Or paste 1 to 10 items at once right here..."></textarea>
           <div class="paste-controls">
             <div class="paste-controls-left">
               <label class="inline-field">
@@ -187,40 +202,44 @@
                   <option value="belt">Belt</option>
                 </select>
               </label>
-              <label id="wrapCostPaid" class="inline-field" title="Optional: Enter what you paid for this upgrade to deduct from Total Budget and auto-rebalance remaining slots">
+              <label id="wrapCostPaid" class="inline-field" title="Optional: Enter what you paid to deduct from Total Budget &amp; re-pool leftovers">
                 <span>Paid:</span>
                 <input id="pasteCostPaid" type="number" min="0" step="0.5" placeholder="0" class="tiny-input" />
               </label>
-              <label id="wrapSyncSheet" class="toggle-chip compact-chip" title="Automatically add/subtract the stat difference onto your Live Character Sheet when replacing an equipped item">
+              <label id="wrapSyncSheet" class="toggle-chip compact-chip" title="Automatically apply the stat delta to your Live Sheet when replacing an equipped item">
                 <input id="chkAutoUpdateSheet" type="checkbox" checked />
-                <span>Auto-update sheet diff</span>
+                <span>Auto-sync sheet</span>
+              </label>
+              <label class="toggle-chip compact-chip" title="Press Ctrl+V anywhere on the page to instantly equip without clicking a button">
+                <input id="chkGlobalPaste" type="checkbox" checked />
+                <span>Instant Ctrl+V</span>
               </label>
             </div>
             <div class="paste-controls-right">
-              <button id="btnPasteApply" class="btn btn-gold">Equip Item</button>
+              <button id="btnPasteApply" class="btn btn-gold">Equip Item(s)</button>
               <button id="btnPasteClear" class="btn btn-ghost">Clear</button>
             </div>
           </div>
           <div id="compareResultBox" class="compare-box hidden"></div>
         </div>
 
-        <!-- 10-SLOT PAPER DOLL -->
+        <!-- GROUPED 10-SLOT PAPER DOLL -->
         <div class="panel">
           <div class="panel-head">
-            <h2>2. Equipped Gear Paper-Doll <small>(Click any slot's Trade button for a live 1-click Weighted Sum search)</small></h2>
+            <h2>2. Equipped Gear Paper-Doll <small>(Worst bottleneck highlighted in gold)</small></h2>
             <span id="gearSummaryBadge" class="pill pill-muted">0 / 10 slots pasted</span>
           </div>
-          <div id="paperDollGrid" class="paper-doll-grid"></div>
+          <div id="paperDollGrid"></div>
         </div>
       </section>
 
-      <!-- RIGHT COLUMN: BUDGET PLAN, PRIORITY QUEUE, RUNE SOLVER, CUSTOM WEIGHTS -->
+      <!-- RIGHT COLUMN: BUDGET PLAN, PRIORITY QUEUE, RUNE SOLVER, UPGRADE LOG, CUSTOM WEIGHTS -->
       <aside class="right-col">
         <!-- TOTAL BUDGET ALLOCATOR -->
         <div class="panel budget-panel">
           <div class="panel-head">
             <h2>Total Budget Allocator</h2>
-            <span id="budgetStatusPill" class="pill pill-gold">15 Exalts Pool</span>
+            <span id="budgetStatusPill" class="pill pill-gold">15 Ex Left</span>
           </div>
           <div class="budget-metrics">
             <div class="metric">
@@ -245,7 +264,7 @@
             <div id="budgetBarPlanned" class="budget-bar-planned" style="width:0%"></div>
           </div>
           <p class="panel-note">
-            Budget automatically splits across <strong>PRIORITY</strong> &amp; <strong>UPGRADE</strong> slots using bottleneck severity + mod scarcity. Recording what you actually paid re-pools leftovers into remaining slots.
+            Splits budget across <strong>PRIORITY</strong> &amp; <strong>UPGRADE</strong> slots by bottleneck severity + mod scarcity. Spend less on one piece &rarr; savings re-pool automatically.
           </p>
         </div>
 
@@ -253,7 +272,7 @@
         <div class="panel">
           <div class="panel-head">
             <h2>Upgrade Priority Queue</h2>
-            <span class="pill pill-muted">Worst bottlenecks first</span>
+            <span class="pill pill-muted">Start at #1</span>
           </div>
           <div id="priorityQueueList" class="priority-list"></div>
         </div>
@@ -267,14 +286,25 @@
           <div id="runeSolverContent" class="rune-content"></div>
         </div>
 
-        <!-- CUSTOM STAT WEIGHT EDITOR (BOTH PRESETS + FULL CUSTOM CONTROL!) -->
+        <!-- UPGRADE HISTORY & 1-CLICK UNDO -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Upgrade History &amp; Undo</h2>
+            <button id="btnUndoLast" class="btn btn-xs btn-secondary" disabled>Undo Last Swap</button>
+          </div>
+          <div id="upgradeHistoryList" class="history-list">
+            <div class="panel-note" style="margin:0;">Swaps &amp; stat gains appear here with 1-click Undo.</div>
+          </div>
+        </div>
+
+        <!-- CUSTOM STAT WEIGHT EDITOR -->
         <div class="panel">
           <div class="panel-head">
             <h2>Custom Stat Weights</h2>
-            <button id="btnResetWeights" class="btn btn-xs btn-ghost">Reset to Preset</button>
+            <button id="btnResetWeights" class="btn btn-xs btn-ghost">Reset Preset</button>
           </div>
           <p class="panel-note">
-            Fine-tune any stat weight (<code>0</code> = ignore). Resistances, Spirit, Life &amp; Attributes still dynamically boost whenever a specific slot has a gap.
+            Fine-tune any weight (<code>0</code> = ignore). Missing resists, Spirit, Life &amp; Attributes still auto-boost per slot.
           </p>
           <div class="weight-filter-tabs">
             <button class="w-tab active" data-group="all">All</button>
@@ -305,10 +335,31 @@
     </div>
   </div>
 
+  <!-- PATH OF BUILDING 2 EXPORT CODE IMPORT MODAL -->
+  <div id="pobModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Import Path of Building 2 Export Code</h3>
+        <button id="btnClosePobModal" class="btn btn-xs btn-ghost">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0;color:var(--text-muted);font-size:12.5px;">
+          In <strong>Path of Building 2</strong>: click <strong>Import/Export Build &rarr; Generate &rarr; Copy</strong>, then paste the long export string below. Everything decodes 100% locally in your browser!
+        </p>
+        <textarea id="inputPobCode" rows="5" style="width:100%;font-family:monospace;font-size:11.5px;" placeholder="eNrt... paste your PoB 2 export code here ..."></textarea>
+        <div id="pobErrorMsg" class="compare-warn hidden" style="margin-top:8px;"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnRunPobImport" class="btn btn-gold">Import All Equipped Gear</button>
+        <button id="btnCancelPobModal" class="btn btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <footer class="footer">
-    <span>PoE 2 1.0 Gear Upgrade Coach — 100% Free, Open-Source &amp; Client-Side (No Backend, No Tracking, Local Auto-Save).</span>
+    <span>PoE 2 1.0 Gear Upgrade Coach v1.1 — 100% Free, Open-Source &amp; Client-Side (No Backend, Local Auto-Save).</span>
     <span>Sister tool to <a href="https://brockoly08.github.io/poe2-build-forge/" target="_blank" rel="noopener">PoE 2 1.0 Build Forge</a> • Not affiliated with Grinding Gear Games.</span>
   </footer>
 

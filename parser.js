@@ -1,26 +1,25 @@
-// PoE 2 1.0 Gear Upgrade Coach — Client-Side Item & .build File Parser
+// PoE 2 1.0 Gear Upgrade Coach v1.1 — Client-Side Item, Batch, .build & PoB 2 Code Parser
 
 window.POE2_GEAR_PARSER = (function () {
   const DATA = window.POE2_GEAR_DATA;
 
   function cleanRollRanges(line) {
-    // Converts "+104(100-119) to maximum Life" -> "+104 to maximum Life"
-    // Converts "Adds 9(9-10) to 16(15-17) Cold damage" -> "Adds 9 to 16 Cold damage"
     return line
+      .replace(/^\{[^}]*\}/g, '') // strip PoB {tags:...}{range:...}{crafted} prefixes
       .replace(/(-?\d+(?:\.\d+)?)\s*\([^)]*\)/g, '$1')
       .replace(/—\s*Unscalable Value/gi, '')
       .trim();
   }
 
-  function detectSlotFromClass(itemClass) {
-    const c = (itemClass || '').toLowerCase();
-    if (c.includes('helmet')) return 'helmet';
-    if (c.includes('body armour')) return 'chest';
-    if (c.includes('glove')) return 'gloves';
-    if (c.includes('boot')) return 'boots';
+  function detectSlotFromClass(itemClass, baseType) {
+    const c = ((itemClass || '') + ' ' + (baseType || '')).toLowerCase();
+    if (c.includes('helmet') || c.includes('greathelm') || c.includes('cap') || c.includes('hood') || c.includes('circlet') || c.includes('crown') || c.includes('mask') || c.includes('helm')) return 'helmet';
+    if (c.includes('body armour') || c.includes('vest') || c.includes('coat') || c.includes('robe') || c.includes('plate') || c.includes('cuirass') || c.includes('garb') || c.includes('jacket') || c.includes('brigandine') || c.includes('raiment')) return 'chest';
+    if (c.includes('glove') || c.includes('bracer') || c.includes('gauntlet') || c.includes('mitt') || c.includes('wrap')) return 'gloves';
+    if (c.includes('boot') || c.includes('sandal') || c.includes('greave') || c.includes('slipper') || c.includes('shoe') || c.includes('sabaton')) return 'boots';
     if (c.includes('amulet')) return 'amulet';
-    if (c.includes('ring')) return 'ring2';
-    if (c.includes('belt')) return 'belt';
+    if (c.includes('ring')) return 'ring1';
+    if (c.includes('belt') || c.includes('sash')) return 'belt';
     if (c.includes('shield') || c.includes('buckler') || c.includes('quiver') || c.includes('foci') || c.includes('focus')) return 'offhand';
     if (
       c.includes('spear') || c.includes('bow') || c.includes('crossbow') || c.includes('staff') ||
@@ -33,7 +32,6 @@ window.POE2_GEAR_PARSER = (function () {
   }
 
   function parseDamageRange(str) {
-    // Supports multiple ranges separated by comma (e.g. "Elemental Damage: 118-212 (augmented), 10-20")
     const matches = str.match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/g);
     if (!matches) return { min: 0, max: 0, avg: 0 };
     let minSum = 0, maxSum = 0;
@@ -45,6 +43,14 @@ window.POE2_GEAR_PARSER = (function () {
       }
     }
     return { min: minSum, max: maxSum, avg: (minSum + maxSum) / 2 };
+  }
+
+  function normalizeRarity(val) {
+    const v = (val || '').trim().toLowerCase();
+    if (v === 'unique') return 'Unique';
+    if (v === 'magic') return 'Magic';
+    if (v === 'normal') return 'Normal';
+    return 'Rare';
   }
 
   function parseItem(rawText, forcedSlotId) {
@@ -101,15 +107,17 @@ window.POE2_GEAR_PARSER = (function () {
       }
     };
 
-    // Header parsing
+    // Header parsing (supports both PoE 2 in-game Ctrl+C and PoB 2 XML item blocks)
     const headerLines = [];
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (l.startsWith('--------')) break;
+      if (l.startsWith('--------') || /^(Unique ID:|Item Level:|LevelReq:|Implicits:|Quality:|Sockets:|Armour:|Evasion|Energy Shield|Physical Damage|Requires:)/i.test(l)) {
+        if (headerLines.length > 0) break;
+      }
       if (l.startsWith('Item Class:')) {
         item.itemClass = l.replace('Item Class:', '').trim();
       } else if (l.startsWith('Rarity:')) {
-        item.rarity = l.replace('Rarity:', '').trim();
+        item.rarity = normalizeRarity(l.replace('Rarity:', '').trim());
       } else {
         headerLines.push(l);
       }
@@ -122,38 +130,35 @@ window.POE2_GEAR_PARSER = (function () {
       item.baseType = headerLines[0];
     }
 
-    const autoSlot = detectSlotFromClass(item.itemClass);
+    const autoSlot = detectSlotFromClass(item.itemClass, item.baseType);
     if (!item.detectedSlot && autoSlot) item.detectedSlot = autoSlot;
 
     let physRange = { avg: 0 };
     let eleRange = { avg: 0 };
     let chaosRange = { avg: 0 };
-    let inModifierSection = false;
-    let lastMetaType = null;
 
     for (let i = 0; i < lines.length; i++) {
       const rawLine = lines[i];
-      if (rawLine.startsWith('--------')) {
-        continue;
-      }
+      if (rawLine.startsWith('--------')) continue;
 
-      // Metadata lines from Alt-copied items
-      if (rawLine.startsWith('{') && rawLine.endsWith('}')) {
+      // Alt-copied metadata blocks
+      if (rawLine.startsWith('{') && rawLine.endsWith('}') && /Modifier|Rune/i.test(rawLine)) {
         item.hasAltMetadata = true;
-        inModifierSection = true;
-        if (/Prefix Modifier/i.test(rawLine)) { item.prefixCount++; lastMetaType = 'prefix'; }
-        else if (/Suffix Modifier/i.test(rawLine)) { item.suffixCount++; lastMetaType = 'suffix'; }
-        else if (/Implicit Modifier/i.test(rawLine)) { lastMetaType = 'implicit'; }
-        else if (/Unique Modifier/i.test(rawLine)) { lastMetaType = 'unique'; }
-        else if (/Rune/i.test(rawLine)) { lastMetaType = 'rune'; }
+        if (/Prefix Modifier/i.test(rawLine)) item.prefixCount++;
+        else if (/Suffix Modifier/i.test(rawLine)) item.suffixCount++;
         continue;
       }
 
-      // Properties
+      // Skip PoB-only metadata headers
+      if (/^(Unique ID:|Implicits:|Crafted:|Variant:|Selected Variant:|Prefix:|Suffix:|Radius:|Limited to:|League:|ArmourBasePercentile|EvasionBasePercentile|EnergyShieldBasePercentile)/i.test(rawLine)) {
+        continue;
+      }
+
       let m;
       if ((m = rawLine.match(/^Item Level:\s*(\d+)/i))) { item.iLvl = Number(m[1]); continue; }
-      if ((m = rawLine.match(/^Quality:\s*\+?(\d+)%/i))) { item.quality = Number(m[1]); continue; }
-      if ((m = rawLine.match(/^Evasion Rating:\s*(\d+)/i))) { item.evasion = Number(m[1]); continue; }
+      if ((m = rawLine.match(/^LevelReq:\s*(\d+)/i))) { item.reqLevel = Number(m[1]); continue; }
+      if ((m = rawLine.match(/^Quality:\s*\+?(\d+)%?/i))) { item.quality = Number(m[1]); continue; }
+      if ((m = rawLine.match(/^Evasion Rating:\s*(\d+)/i)) || (m = rawLine.match(/^Evasion:\s*(\d+)/i))) { item.evasion = Number(m[1]); continue; }
       if ((m = rawLine.match(/^Armour:\s*(\d+)/i))) { item.armour = Number(m[1]); continue; }
       if ((m = rawLine.match(/^Energy Shield:\s*(\d+)/i))) { item.es = Number(m[1]); continue; }
       if ((m = rawLine.match(/^Block chance:\s*(\d+)%/i))) { item.block = Number(m[1]); continue; }
@@ -169,9 +174,8 @@ window.POE2_GEAR_PARSER = (function () {
 
       if (/^Sockets:/i.test(rawLine)) {
         const sockPart = rawLine.replace(/^Sockets:/i, '').trim();
-        const tokens = sockPart.split(/\s+/).filter(Boolean);
+        const tokens = sockPart.split(/[\s-]+/).filter(Boolean);
         item.socketsTotal = tokens.length;
-        // 'S' is an empty rune socket in PoE 2 clipboard text
         item.socketsEmpty = tokens.filter(t => t.toUpperCase() === 'S').length;
         continue;
       }
@@ -197,9 +201,9 @@ window.POE2_GEAR_PARSER = (function () {
       if (rawLine === item.name || rawLine === item.baseType) continue;
 
       const line = cleanRollRanges(rawLine);
+      if (!line) continue;
       item.modLines.push(line);
 
-      // Parse stat lines
       if (/Accuracy Rating is Doubled/i.test(line)) item.specialFlags.doublesAccuracy = true;
       if (/Chilled.*Shattered as though Frozen/i.test(line)) item.specialFlags.shattersChilled = true;
       if (/Critical Hits ignore enemy Elemental Resistances/i.test(line)) item.specialFlags.ignoresResOnCrit = true;
@@ -277,7 +281,6 @@ window.POE2_GEAR_PARSER = (function () {
       if ((m = line.match(/^Gain\s+(\d+)\s+Life per enemy killed$/i))) { item.stats.lifeOnKill += Number(m[1]); continue; }
     }
 
-    // Compute weapon DPS
     if (item.aps > 0) {
       item.physDps = Math.round(physRange.avg * item.aps * 10) / 10;
       item.eleDps = Math.round(eleRange.avg * item.aps * 10) / 10;
@@ -285,7 +288,6 @@ window.POE2_GEAR_PARSER = (function () {
       item.totalDps = Math.round((physRange.avg + eleRange.avg + chaosRange.avg) * item.aps * 10) / 10;
     }
 
-    // Open affix estimates for rare items (when Alt-copied)
     if (item.rarity === 'Rare' && item.hasAltMetadata) {
       item.openPrefixes = Math.max(0, 3 - item.prefixCount);
       item.openSuffixes = Math.max(0, 3 - item.suffixCount);
@@ -294,7 +296,6 @@ window.POE2_GEAR_PARSER = (function () {
       item.openSuffixes = null;
     }
 
-    // Recognized unique check
     const uKey = (item.name || '').toLowerCase().trim();
     if (item.rarity === 'Unique' && DATA.recognizedUniques[uKey]) {
       item.uniqueInfo = DATA.recognizedUniques[uKey];
@@ -305,13 +306,30 @@ window.POE2_GEAR_PARSER = (function () {
     return item;
   }
 
+  // Batch-parse 1 or many PoE 2 items pasted together (split on "Item Class:")
+  function parseBatchItems(rawText, forcedSlotId) {
+    if (!rawText || !rawText.trim()) return [];
+    const normalized = rawText.replace(/\r\n/g, '\n').trim();
+    const parts = normalized.split(/(?=^Item Class:)/m).map(p => p.trim()).filter(Boolean);
+    if (parts.length <= 1) {
+      const single = parseItem(normalized, forcedSlotId);
+      return single ? [single] : [];
+    }
+    const results = [];
+    for (const part of parts) {
+      const parsed = parseItem(part, null);
+      if (parsed && parsed.name) results.push(parsed);
+    }
+    return results;
+  }
+
   // Parse a PoE 2 .build file (from Build Forge or in-game Build Planner)
   function parseBuildFile(jsonText) {
     try {
       const obj = JSON.parse(jsonText);
       const asc = obj.ascendancy || '';
       const passivesText = JSON.stringify(obj.passives || []).toLowerCase();
-      const descText = (obj.name + ' ' + (obj.description || '')).toLowerCase();
+      const descText = ((obj.name || '') + ' ' + (obj.description || '')).toLowerCase();
 
       const detectedFlags = {
         lycosidae: descText.includes('lycosidae') || asc === 'Huntress1',
@@ -319,7 +337,6 @@ window.POE2_GEAR_PARSER = (function () {
         ci: passivesText.includes('chaos inoculation')
       };
 
-      // Match best archetype
       const profiles = window.POE2_GEAR_PROFILES.archetypes;
       let matched = profiles.find(p => p.ascendancyId && p.ascendancyId === asc);
       if (!matched) {
@@ -340,9 +357,104 @@ window.POE2_GEAR_PARSER = (function () {
     }
   }
 
+  // 100% Client-Side Path of Building 2 Export Code Importer (uses native DecompressionStream)
+  async function parsePoBCode(rawCode) {
+    const clean = (rawCode || '').trim().replace(/\s+/g, '');
+    if (!clean || clean.length < 30) throw new Error('Code looks too short to be a PoB export string.');
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Your browser does not support native DecompressionStream for PoB import.');
+    }
+
+    // URL-safe base64 -> standard base64
+    let b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4 !== 0) b64 += '=';
+    const binStr = atob(b64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+
+    const ds = new DecompressionStream('deflate');
+    const writer = ds.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    const xmlText = await new Response(ds.readable).text();
+
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    const buildEl = doc.querySelector('Build');
+    if (!buildEl) throw new Error('Could not find <Build> XML inside PoB code.');
+
+    const level = Math.max(1, Math.min(100, Number(buildEl.getAttribute('level')) || 65));
+    const ascendName = (buildEl.getAttribute('ascendClassName') || '').toLowerCase();
+    const className = (buildEl.getAttribute('className') || '').toLowerCase();
+
+    // Map PoB item IDs -> raw text
+    const itemMap = {};
+    doc.querySelectorAll('Items > Item').forEach(el => {
+      const id = el.getAttribute('id');
+      if (id) itemMap[id] = el.textContent || '';
+    });
+
+    // Find active ItemSet (or direct Slot children)
+    const itemsEl = doc.querySelector('Items');
+    const activeSetId = itemsEl ? itemsEl.getAttribute('activeItemSet') : null;
+    let slotEls = [];
+    if (activeSetId) {
+      const setEl = doc.querySelector(`Items > ItemSet[id="${activeSetId}"]`);
+      if (setEl) slotEls = Array.from(setEl.querySelectorAll('Slot'));
+    }
+    if (slotEls.length === 0) {
+      slotEls = Array.from(doc.querySelectorAll('Items > Slot'));
+    }
+
+    const slotMap = {
+      'Weapon 1': 'weapon',
+      'Weapon 2': 'offhand',
+      'Helmet': 'helmet',
+      'Body Armour': 'chest',
+      'Gloves': 'gloves',
+      'Boots': 'boots',
+      'Amulet': 'amulet',
+      'Ring 1': 'ring1',
+      'Ring 2': 'ring2',
+      'Belt': 'belt'
+    };
+
+    const parsedItems = {};
+    for (const sEl of slotEls) {
+      const sName = sEl.getAttribute('name');
+      const itemId = sEl.getAttribute('itemId');
+      const targetSlot = slotMap[sName];
+      if (targetSlot && itemId && itemId !== '0' && itemMap[itemId]) {
+        const parsed = parseItem(itemMap[itemId], targetSlot);
+        if (parsed) parsedItems[targetSlot] = parsed;
+      }
+    }
+
+    // Match best archetype from ascendancy / class name
+    const profiles = window.POE2_GEAR_PROFILES.archetypes;
+    let matched = profiles.find(p => ascendName && p.name.toLowerCase().includes(ascendName))
+      || profiles.find(p => className && p.classLabel.toLowerCase().includes(className))
+      || profiles.find(p => p.id === 'custom_blank');
+
+    // Also inspect PlayerStat tags if PoB exported calculated life/resists
+    const playerStats = {};
+    doc.querySelectorAll('Build > PlayerStat').forEach(ps => {
+      playerStats[ps.getAttribute('stat')] = Number(ps.getAttribute('value'));
+    });
+
+    return {
+      level,
+      ascendName: buildEl.getAttribute('ascendClassName') || buildEl.getAttribute('className') || 'Imported PoB',
+      profileId: matched.id,
+      items: parsedItems,
+      playerStats
+    };
+  }
+
   return {
     parseItem,
+    parseBatchItems,
     parseBuildFile,
+    parsePoBCode,
     detectSlotFromClass
   };
 })();
