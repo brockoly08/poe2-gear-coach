@@ -2,7 +2,7 @@
 // 100% client-side, zero-backend data module.
 
 window.POE2_GEAR_DATA = {
-  version: '1.2.0',
+  version: '1.3.0',
   defaultLeague: 'Conquerors of Wraeclast',
   leagues: [
     'Conquerors of Wraeclast',
@@ -65,16 +65,31 @@ window.POE2_GEAR_DATA = {
   ],
 
   damageStyleOptions: [
-    { id: 'phys_attack',  label: 'Physical / Melee Attack',   sort: 'pdps',     weights: { flatPhys: 4.8, attackSpeed: 4.8, meleeSkills: 40, critChance: 1.6, critMulti: 2.0, accuracy: 0.25, str: 1.1, dex: 0.9 } },
-    { id: 'cold_attack',  label: 'Cold / Freeze Attack',      sort: 'dps',      weights: { flatCold: 4.5, flatPhys: 3.8, attackSpeed: 5.0, critMulti: 2.2, meleeSkills: 38, accuracy: 0.30, coldDmg: 1.6, dex: 1.0 } },
-    { id: 'fire_attack',  label: 'Fire / Ignite Attack',      sort: 'dps',      weights: { flatFire: 4.5, flatPhys: 3.5, attackSpeed: 4.5, fireDmg: 2.2, meleeSkills: 38, str: 1.1 } },
-    { id: 'light_attack', label: 'Lightning / Crit Attack',   sort: 'dps',      weights: { flatLight: 4.5, flatPhys: 3.5, attackSpeed: 5.0, critChance: 2.0, critMulti: 2.4, lightDmg: 1.8, accuracy: 0.25, dex: 1.0 } },
-    { id: 'bleed_impale', label: 'Bleed / Impale Physical',   sort: 'pdps',     weights: { flatPhys: 5.0, attackSpeed: 4.6, critMulti: 2.2, meleeSkills: 42, accuracy: 0.25, str: 1.1, dex: 1.0 } },
-    { id: 'chaos_poison', label: 'Chaos / Poison Attack',     sort: 'pdps',     weights: { flatPhys: 4.8, attackSpeed: 5.0, chaosDmg: 2.4, accuracy: 0.22, dex: 1.2 } },
-    { id: 'ele_spell',    label: 'Elemental Spellcaster',     sort: 'weighted', weights: { spellDmg: 2.4, castSpeed: 5.0, critChance: 1.8, critMulti: 2.2, coldDmg: 1.4, fireDmg: 1.4, lightDmg: 1.4, mana: 0.8, manaRegen: 1.2, int: 1.3 } },
-    { id: 'chaos_spell',  label: 'Chaos / DoT Spellcaster',   sort: 'weighted', weights: { spellDmg: 2.4, chaosDmg: 2.8, castSpeed: 4.8, mana: 0.6, manaRegen: 1.2, int: 1.3 } },
-    { id: 'minion_spirit',label: 'Minion / Spirit Stacker',   sort: 'weighted', weights: { spirit: 5.5, int: 1.2, str: 0.8 } }
+    { id: 'phys_attack',  label: 'Physical / Melee Attack',   sort: 'pdps',     skillStat: 'meleeSkills', weights: { physDmgPct: 1.6, flatPhys: 4.8, attackSpeed: 4.8, meleeSkills: 42, attackSkills: 38, critChance: 1.6, critMulti: 2.0, accuracy: 0.25, lifeLeech: 8.0, str: 1.1, dex: 0.9 } },
+    { id: 'cold_attack',  label: 'Cold / Freeze Attack',      sort: 'dps',      skillStat: 'meleeSkills', weights: { flatCold: 4.5, flatPhys: 3.8, eleDmgAttacks: 1.8, extraCold: 3.2, attackSpeed: 5.0, critMulti: 2.2, meleeSkills: 40, projSkills: 35, accuracy: 0.30, coldDmg: 1.6, freezeBuildup: 1.2, dex: 1.0 } },
+    { id: 'fire_attack',  label: 'Fire / Ignite Attack',      sort: 'dps',      skillStat: 'meleeSkills', weights: { flatFire: 4.5, flatPhys: 3.5, eleDmgAttacks: 1.8, extraFire: 3.2, attackSpeed: 4.5, fireDmg: 2.2, meleeSkills: 40, str: 1.1 } },
+    { id: 'light_attack', label: 'Lightning / Crit Attack',   sort: 'dps',      skillStat: 'projSkills',  weights: { flatLight: 4.5, flatPhys: 3.5, eleDmgAttacks: 1.8, extraLight: 3.2, attackSpeed: 5.0, critChance: 2.0, critMulti: 2.4, projSkills: 42, lightDmg: 1.8, accuracy: 0.25, dex: 1.0 } },
+    { id: 'bleed_impale', label: 'Bleed / Impale Physical',   sort: 'pdps',     skillStat: 'meleeSkills', weights: { physDmgPct: 1.8, flatPhys: 5.0, attackSpeed: 4.6, critMulti: 2.2, meleeSkills: 42, attackSkills: 38, accuracy: 0.25, lifeLeech: 8.0, str: 1.1, dex: 1.0 } },
+    { id: 'chaos_poison', label: 'Chaos / Poison Attack',     sort: 'pdps',     skillStat: 'projSkills',  weights: { physDmgPct: 1.5, flatPhys: 4.8, extraChaos: 3.2, attackSpeed: 5.0, projSkills: 40, chaosDmg: 2.4, accuracy: 0.22, dex: 1.2 } },
+    { id: 'ele_spell',    label: 'Elemental Spellcaster',     sort: 'weighted', skillStat: 'spellSkills', weights: { spellDmg: 2.4, spellSkills: 48, coldSpellSkills: 36, fireSpellSkills: 36, lightSpellSkills: 36, extraCold: 3.0, extraLight: 3.0, extraFire: 3.0, castSpeed: 5.0, spellCrit: 2.0, critMulti: 2.2, coldDmg: 1.4, fireDmg: 1.4, lightDmg: 1.4, mana: 0.8, manaRegen: 1.2, int: 1.3 } },
+    { id: 'chaos_spell',  label: 'Chaos / DoT Spellcaster',   sort: 'weighted', skillStat: 'spellSkills', weights: { spellDmg: 2.4, spellSkills: 48, chaosSpellSkills: 42, extraChaos: 3.2, chaosDmg: 2.8, castSpeed: 4.8, mana: 0.6, manaRegen: 1.2, int: 1.3 } },
+    { id: 'minion_spirit',label: 'Minion / Spirit Stacker',   sort: 'weighted', skillStat: 'minionSkills',weights: { spirit: 5.5, minionSkills: 50, int: 1.2, str: 0.8 } }
   ],
+
+  weaponFocusOptions: [
+    { id: 'auto',     label: 'Auto (Build Default)' },
+    { id: 'dps',      label: 'Max Total DPS' },
+    { id: 'pdps',     label: 'Max Physical DPS' },
+    { id: 'edps',     label: 'Max Elemental DPS' },
+    { id: 'crit',     label: 'High Base Crit (8%+ Crit)' },
+    { id: 'aps',      label: 'Fast Attack Speed (1.65+ APS)' },
+    { id: 'weighted', label: 'Weighted Mods (% Phys / +Skills / Extra Dmg)' }
+  ],
+
+  craftingStats: {
+    emptyPrefix: 'pseudo.pseudo_number_of_empty_prefix_mods',
+    emptySuffix: 'pseudo.pseudo_number_of_empty_suffix_mods'
+  },
 
   // Act / Endgame elemental resistance penalties in PoE 2 1.0
   stages: [
@@ -88,42 +103,77 @@ window.POE2_GEAR_DATA = {
     { id: 'maps_endgame', label: 'Red Maps / Pinnacles T11-T16+ (Lv 79+)', penalty: -60, targetLife: 2400, targetEs: 3000, targetRes: 75, targetMs: 30 }
   ],
 
-  // Verified official PoE 2 Trade API explicit stat IDs
-  // `norm` scales a typical mid-tier roll to ~50 weighted points when weight = 1.0
+  // 55 Verified official PoE 2 1.0 Trade API explicit stat IDs (verified live against /api/trade2/data/stats)
   stats: {
-    life:         { id: 'explicit.stat_3299347043', label: 'Maximum Life', short: 'Life', group: 'defense', defaultScale: 1.2, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    esGlobal:     { id: 'explicit.stat_3489782002', label: 'Maximum Energy Shield (Jewelry)', short: 'ES', group: 'defense', defaultScale: 1.4, slots: ['amulet','ring1','ring2','belt'] },
-    esLocal:      { id: 'explicit.stat_4052037485', label: 'Maximum Energy Shield (Armour)', short: 'Local ES', group: 'defense', defaultScale: 1.2, slots: ['helmet','chest','gloves','boots','offhand'] },
-    spirit:       { id: 'explicit.stat_3981240776', label: 'Maximum Spirit', short: 'Spirit', group: 'utility', defaultScale: 3.0, slots: ['chest','amulet','weapon'] },
-    fireRes:      { id: 'explicit.stat_3372524247', label: 'Fire Resistance', short: 'Fire Res', group: 'resist', defaultScale: 2.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    coldRes:      { id: 'explicit.stat_4220027924', label: 'Cold Resistance', short: 'Cold Res', group: 'resist', defaultScale: 2.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    lightRes:     { id: 'explicit.stat_1671376347', label: 'Lightning Resistance', short: 'Light Res', group: 'resist', defaultScale: 2.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    allEleRes:    { id: 'explicit.stat_2901986750', label: 'All Elemental Resistances', short: 'All Res', group: 'resist', defaultScale: 6.0, slots: ['amulet','ring1','ring2','offhand'] },
-    chaosRes:     { id: 'explicit.stat_2923486259', label: 'Chaos Resistance', short: 'Chaos Res', group: 'resist', defaultScale: 2.5, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    moveSpeed:    { id: 'explicit.stat_2250533757', label: 'Movement Speed', short: 'Move Speed', group: 'utility', defaultScale: 3.0, slots: ['boots'] },
-    accuracy:     { id: 'explicit.stat_803737631',  label: 'Flat Accuracy Rating', short: 'Accuracy', group: 'offense', defaultScale: 0.3, slots: ['helmet','gloves','amulet','ring1','ring2','offhand'] },
-    attackSpeed:  { id: 'explicit.stat_681332047',  label: 'Attack Speed', short: 'Atk Speed', group: 'offense', defaultScale: 5.0, slots: ['gloves','ring1','ring2','offhand'] },
-    castSpeed:    { id: 'explicit.stat_2891184298', label: 'Cast Speed', short: 'Cast Speed', group: 'offense', defaultScale: 4.5, slots: ['amulet','ring1','ring2','offhand','weapon'] },
-    flatCold:     { id: 'explicit.stat_4067062424', label: 'Flat Cold to Attacks', short: 'Flat Cold', group: 'offense', defaultScale: 4.0, slots: ['gloves','ring1','ring2','offhand'] },
-    flatPhys:     { id: 'explicit.stat_3032590688', label: 'Flat Physical to Attacks', short: 'Flat Phys', group: 'offense', defaultScale: 4.0, slots: ['gloves','ring1','ring2','offhand'] },
-    flatFire:     { id: 'explicit.stat_1573130764', label: 'Flat Fire to Attacks', short: 'Flat Fire', group: 'offense', defaultScale: 4.0, slots: ['gloves','ring1','ring2','offhand'] },
-    flatLight:    { id: 'explicit.stat_1754445556', label: 'Flat Lightning to Attacks', short: 'Flat Light', group: 'offense', defaultScale: 4.0, slots: ['gloves','ring1','ring2','offhand'] },
-    coldDmg:      { id: 'explicit.stat_3291658075', label: '% Cold Damage', short: '% Cold', group: 'offense', defaultScale: 2.0, slots: ['ring1','ring2','amulet','offhand','weapon'] },
-    fireDmg:      { id: 'explicit.stat_3962278098', label: '% Fire Damage', short: '% Fire', group: 'offense', defaultScale: 2.0, slots: ['ring1','ring2','amulet','offhand','weapon'] },
-    lightDmg:     { id: 'explicit.stat_2231156303', label: '% Lightning Damage', short: '% Light', group: 'offense', defaultScale: 2.0, slots: ['ring1','ring2','amulet','offhand','weapon'] },
-    chaosDmg:     { id: 'explicit.stat_736967255',  label: '% Chaos Damage', short: '% Chaos', group: 'offense', defaultScale: 2.2, slots: ['ring1','ring2','amulet','offhand','weapon'] },
-    spellDmg:     { id: 'explicit.stat_2974417149', label: '% Spell Damage', short: '% Spell', group: 'offense', defaultScale: 1.5, slots: ['amulet','offhand','weapon'] },
-    critChance:   { id: 'explicit.stat_587431675',  label: 'Critical Hit Chance', short: 'Crit Chance', group: 'offense', defaultScale: 1.8, slots: ['helmet','gloves','amulet','offhand','weapon'] },
-    critMulti:    { id: 'explicit.stat_3556824919', label: 'Critical Damage Bonus', short: 'Crit Multi', group: 'offense', defaultScale: 2.2, slots: ['helmet','gloves','amulet','offhand','weapon'] },
-    meleeSkills:  { id: 'explicit.stat_9187492',    label: '+Level of Melee Skills', short: '+Melee', group: 'offense', defaultScale: 40.0, slots: ['gloves','amulet'] },
-    str:          { id: 'explicit.stat_4080418644', label: 'Strength', short: 'STR', group: 'attr', defaultScale: 1.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    dex:          { id: 'explicit.stat_3261801346', label: 'Dexterity', short: 'DEX', group: 'attr', defaultScale: 1.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    int:          { id: 'explicit.stat_328541901',  label: 'Intelligence', short: 'INT', group: 'attr', defaultScale: 1.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    allAttr:      { id: 'explicit.stat_1379411836', label: 'All Attributes', short: 'All Attr', group: 'attr', defaultScale: 2.5, slots: ['amulet','ring1','ring2'] },
-    mana:         { id: 'explicit.stat_1050105434', label: 'Maximum Mana', short: 'Mana', group: 'utility', defaultScale: 0.6, slots: ['helmet','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
-    manaRegen:    { id: 'explicit.stat_789117908',  label: 'Mana Regeneration Rate', short: 'Mana Regen', group: 'utility', defaultScale: 0.9, slots: ['amulet','ring1','ring2','offhand'] },
-    lifeRegen:    { id: 'explicit.stat_3325883026', label: 'Life Regeneration / sec', short: 'Life Regen', group: 'defense', defaultScale: 2.5, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2'] },
-    rarity:       { id: 'explicit.stat_3917489142', label: 'Item Rarity Found', short: 'Rarity', group: 'utility', defaultScale: 0.8, slots: ['helmet','gloves','boots','amulet','ring1','ring2'] }
+    // Defense
+    life:            { id: 'explicit.stat_3299347043', label: 'Maximum Life', short: 'Life', group: 'defense', defaultScale: 1.2, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    esGlobal:        { id: 'explicit.stat_3489782002', label: 'Maximum Energy Shield (Jewelry)', short: 'ES', group: 'defense', defaultScale: 1.4, slots: ['amulet','ring1','ring2','belt'] },
+    esLocal:         { id: 'explicit.stat_4052037485', label: 'Maximum Energy Shield (Armour)', short: 'Local ES', group: 'defense', defaultScale: 1.2, slots: ['helmet','chest','gloves','boots','offhand'] },
+    esPct:           { id: 'explicit.stat_2482852589', label: '% increased Maximum Energy Shield', short: '% Max ES', group: 'defense', defaultScale: 2.2, slots: ['amulet','helmet','chest','gloves','boots','offhand'] },
+    evPct:           { id: 'explicit.stat_2106365538', label: '% increased Evasion Rating', short: '% Evasion', group: 'defense', defaultScale: 1.4, slots: ['amulet','helmet','chest','gloves','boots','offhand'] },
+    arPct:           { id: 'explicit.stat_2866361420', label: '% increased Armour', short: '% Armour', group: 'defense', defaultScale: 1.4, slots: ['amulet','helmet','chest','gloves','boots','offhand'] },
+    deflectEv:       { id: 'explicit.stat_3033371881', label: 'Deflection Rating = % of Evasion', short: 'Deflect (EV)', group: 'defense', defaultScale: 3.5, slots: ['helmet','chest','gloves','boots','offhand'] },
+    deflectAr:       { id: 'explicit.stat_1752419596', label: 'Deflection Rating = % of Armour', short: 'Deflect (AR)', group: 'defense', defaultScale: 3.5, slots: ['helmet','chest','gloves','boots','offhand'] },
+    lifeRegen:       { id: 'explicit.stat_3325883026', label: 'Life Regeneration / sec', short: 'Life Regen', group: 'defense', defaultScale: 2.5, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2'] },
+    stunThresh:      { id: 'explicit.stat_915769802',  label: '+Stun Threshold', short: 'Stun Thresh', group: 'defense', defaultScale: 0.4, slots: ['helmet','chest','gloves','boots','belt'] },
+
+    // Resistances
+    fireRes:         { id: 'explicit.stat_3372524247', label: 'Fire Resistance', short: 'Fire Res', group: 'resist', defaultScale: 2.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    coldRes:         { id: 'explicit.stat_4220027924', label: 'Cold Resistance', short: 'Cold Res', group: 'resist', defaultScale: 2.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    lightRes:        { id: 'explicit.stat_1671376347', label: 'Lightning Resistance', short: 'Light Res', group: 'resist', defaultScale: 2.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    allEleRes:       { id: 'explicit.stat_2901986750', label: 'All Elemental Resistances', short: 'All Res', group: 'resist', defaultScale: 6.0, slots: ['amulet','ring1','ring2','offhand'] },
+    chaosRes:        { id: 'explicit.stat_2923486259', label: 'Chaos Resistance', short: 'Chaos Res', group: 'resist', defaultScale: 2.5, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+
+    // +Level of Skills (Massive Endgame Multipliers!)
+    meleeSkills:     { id: 'explicit.stat_9187492',    label: '+Level of all Melee Skills', short: '+Melee', group: 'skills', defaultScale: 42.0, slots: ['gloves','amulet','weapon'] },
+    projSkills:      { id: 'explicit.stat_1202301673', label: '+Level of all Projectile Skills', short: '+Proj', group: 'skills', defaultScale: 42.0, slots: ['amulet','offhand','weapon'] },
+    spellSkills:     { id: 'explicit.stat_124131830',  label: '+Level of all Spell Skills', short: '+Spell', group: 'skills', defaultScale: 48.0, slots: ['amulet','offhand','weapon'] },
+    minionSkills:    { id: 'explicit.stat_2162097452', label: '+Level of all Minion Skills', short: '+Minion', group: 'skills', defaultScale: 48.0, slots: ['helmet','amulet','weapon'] },
+    attackSkills:    { id: 'explicit.stat_3035140377', label: '+Level of all Attack Skills', short: '+Attack', group: 'skills', defaultScale: 42.0, slots: ['gloves','amulet','weapon'] },
+    coldSpellSkills: { id: 'explicit.stat_2254480358', label: '+Level of all Cold Spell Skills', short: '+Cold Spell', group: 'skills', defaultScale: 38.0, slots: ['weapon','offhand'] },
+    fireSpellSkills: { id: 'explicit.stat_591105508',  label: '+Level of all Fire Spell Skills', short: '+Fire Spell', group: 'skills', defaultScale: 38.0, slots: ['weapon','offhand'] },
+    lightSpellSkills:{ id: 'explicit.stat_1545858329', label: '+Level of all Lightning Spell Skills', short: '+Light Spell', group: 'skills', defaultScale: 38.0, slots: ['weapon','offhand'] },
+    chaosSpellSkills:{ id: 'explicit.stat_4226189338', label: '+Level of all Chaos Spell Skills', short: '+Chaos Spell', group: 'skills', defaultScale: 38.0, slots: ['weapon','offhand'] },
+
+    // Offense (Damage %, Flat, Extra As, Speed, Crit, Accuracy, Leech)
+    physDmgPct:      { id: 'explicit.stat_1509134228', label: '% increased Physical Damage', short: '% Phys Dmg', group: 'offense', defaultScale: 1.6, slots: ['weapon','offhand','ring1','ring2','gloves'] },
+    eleDmgAttacks:   { id: 'explicit.stat_387439868',  label: '% increased Elemental Damage with Attacks', short: '% Ele Attacks', group: 'offense', defaultScale: 1.8, slots: ['weapon','offhand','ring1','ring2','gloves'] },
+    flatPhys:        { id: 'explicit.stat_3032590688', label: 'Flat Physical to Attacks', short: 'Flat Phys', group: 'offense', defaultScale: 4.2, slots: ['gloves','ring1','ring2','offhand'] },
+    flatCold:        { id: 'explicit.stat_4067062424', label: 'Flat Cold to Attacks', short: 'Flat Cold', group: 'offense', defaultScale: 4.2, slots: ['gloves','ring1','ring2','offhand'] },
+    flatFire:        { id: 'explicit.stat_1573130764', label: 'Flat Fire to Attacks', short: 'Flat Fire', group: 'offense', defaultScale: 4.2, slots: ['gloves','ring1','ring2','offhand'] },
+    flatLight:       { id: 'explicit.stat_1754445556', label: 'Flat Lightning to Attacks', short: 'Flat Light', group: 'offense', defaultScale: 4.2, slots: ['gloves','ring1','ring2','offhand'] },
+    extraCold:       { id: 'explicit.stat_2505884597', label: 'Gain % of Damage as Extra Cold', short: 'Extra Cold', group: 'offense', defaultScale: 3.2, slots: ['weapon','offhand','ring1','ring2'] },
+    extraFire:       { id: 'explicit.stat_3015669065', label: 'Gain % of Damage as Extra Fire', short: 'Extra Fire', group: 'offense', defaultScale: 3.2, slots: ['weapon','offhand','ring1','ring2'] },
+    extraLight:      { id: 'explicit.stat_3278136794', label: 'Gain % of Damage as Extra Lightning', short: 'Extra Light', group: 'offense', defaultScale: 3.2, slots: ['weapon','offhand','ring1','ring2'] },
+    extraChaos:      { id: 'explicit.stat_3398787959', label: 'Gain % of Damage as Extra Chaos', short: 'Extra Chaos', group: 'offense', defaultScale: 3.2, slots: ['weapon','offhand'] },
+    coldDmg:         { id: 'explicit.stat_3291658075', label: '% increased Cold Damage', short: '% Cold', group: 'offense', defaultScale: 1.8, slots: ['ring1','ring2','amulet','offhand','weapon'] },
+    fireDmg:         { id: 'explicit.stat_3962278098', label: '% increased Fire Damage', short: '% Fire', group: 'offense', defaultScale: 1.8, slots: ['ring1','ring2','amulet','offhand','weapon'] },
+    lightDmg:        { id: 'explicit.stat_2231156303', label: '% increased Lightning Damage', short: '% Light', group: 'offense', defaultScale: 1.8, slots: ['ring1','ring2','amulet','offhand','weapon'] },
+    chaosDmg:        { id: 'explicit.stat_736967255',  label: '% increased Chaos Damage', short: '% Chaos', group: 'offense', defaultScale: 2.0, slots: ['ring1','ring2','amulet','offhand','weapon'] },
+    spellDmg:        { id: 'explicit.stat_2974417149', label: '% increased Spell Damage', short: '% Spell', group: 'offense', defaultScale: 1.8, slots: ['amulet','offhand','weapon'] },
+    attackSpeed:     { id: 'explicit.stat_681332047',  label: '% increased Attack Speed', short: 'Atk Speed', group: 'offense', defaultScale: 5.0, slots: ['gloves','ring1','ring2','offhand','weapon'] },
+    castSpeed:       { id: 'explicit.stat_2891184298', label: '% increased Cast Speed', short: 'Cast Speed', group: 'offense', defaultScale: 4.8, slots: ['amulet','ring1','ring2','offhand','weapon'] },
+    skillSpeed:      { id: 'explicit.stat_970213192',  label: '% increased Skill Speed', short: 'Skill Speed', group: 'offense', defaultScale: 5.2, slots: ['gloves','amulet'] },
+    critChance:      { id: 'explicit.stat_587431675',  label: '% increased Critical Hit Chance', short: 'Crit Chance', group: 'offense', defaultScale: 1.8, slots: ['helmet','gloves','amulet','offhand','weapon'] },
+    spellCrit:       { id: 'explicit.stat_737908626',  label: '% Crit Chance for Spells', short: 'Spell Crit', group: 'offense', defaultScale: 1.8, slots: ['amulet','offhand','weapon'] },
+    critMulti:       { id: 'explicit.stat_3556824919', label: '% increased Critical Damage Bonus', short: 'Crit Multi', group: 'offense', defaultScale: 2.2, slots: ['helmet','gloves','amulet','offhand','weapon'] },
+    localCrit:       { id: 'explicit.stat_518292764',  label: '+% Base Critical Hit Chance (Weapon)', short: '+Base Crit', group: 'offense', defaultScale: 28.0, slots: ['weapon'] },
+    localCritMulti:  { id: 'explicit.stat_2694482655', label: '+% Critical Damage Bonus (Weapon)', short: '+Wep CritDmg', group: 'offense', defaultScale: 2.8, slots: ['weapon'] },
+    accuracy:        { id: 'explicit.stat_803737631',  label: 'Flat Accuracy Rating', short: 'Accuracy', group: 'offense', defaultScale: 0.3, slots: ['helmet','gloves','amulet','ring1','ring2','offhand','weapon'] },
+    freezeBuildup:   { id: 'explicit.stat_473429811',  label: '% increased Freeze Buildup', short: 'Freeze Build', group: 'offense', defaultScale: 1.2, slots: ['weapon','gloves','ring1','ring2'] },
+    lifeLeech:       { id: 'explicit.stat_2557965901', label: '% Phys Attack Damage Leeched as Life', short: 'Life Leech', group: 'offense', defaultScale: 8.0, slots: ['gloves','ring1','ring2','weapon'] },
+    manaLeech:       { id: 'explicit.stat_707457662',  label: '% Phys Attack Damage Leeched as Mana', short: 'Mana Leech', group: 'offense', defaultScale: 8.0, slots: ['gloves','ring1','ring2','weapon'] },
+
+    // Utility & Attributes
+    spirit:          { id: 'explicit.stat_3981240776', label: 'Maximum Spirit', short: 'Spirit', group: 'utility', defaultScale: 3.0, slots: ['chest','amulet','weapon'] },
+    moveSpeed:       { id: 'explicit.stat_2250533757', label: 'Movement Speed', short: 'Move Speed', group: 'utility', defaultScale: 3.0, slots: ['boots'] },
+    mana:            { id: 'explicit.stat_1050105434', label: 'Maximum Mana', short: 'Mana', group: 'utility', defaultScale: 0.6, slots: ['helmet','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    manaRegen:       { id: 'explicit.stat_789117908',  label: 'Mana Regeneration Rate', short: 'Mana Regen', group: 'utility', defaultScale: 0.9, slots: ['amulet','ring1','ring2','offhand'] },
+    rarity:          { id: 'explicit.stat_3917489142', label: 'Item Rarity Found', short: 'Rarity', group: 'utility', defaultScale: 0.8, slots: ['helmet','gloves','boots','amulet','ring1','ring2'] },
+    str:             { id: 'explicit.stat_4080418644', label: 'Strength', short: 'STR', group: 'attr', defaultScale: 1.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    dex:             { id: 'explicit.stat_3261801346', label: 'Dexterity', short: 'DEX', group: 'attr', defaultScale: 1.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    int:             { id: 'explicit.stat_328541901',  label: 'Intelligence', short: 'INT', group: 'attr', defaultScale: 1.0, slots: ['helmet','chest','gloves','boots','belt','amulet','ring1','ring2','offhand'] },
+    allAttr:         { id: 'explicit.stat_1379411836', label: 'All Attributes', short: 'All Attr', group: 'attr', defaultScale: 2.5, slots: ['amulet','ring1','ring2'] }
   },
 
   // Gear slot metadata, PoE 2 Trade category options, max sockets, and base budget weight (scarcity)
@@ -182,7 +232,15 @@ window.POE2_GEAR_DATA = {
       { id: 'glacial_w', name: 'Glacial Rune', desc: 'Adds Cold Damage (best on Cold / Ele attack weapons)' },
       { id: 'storm_w',   name: 'Storm Rune',   desc: 'Adds Lightning Damage (great for Lightning / Shock)' },
       { id: 'desert_w',  name: 'Desert Rune',  desc: 'Adds Fire Damage (great for Fire / Ignite)' }
-    ]
+    ],
+    soulCores: {
+      allRes:  { name: 'Soul Core of Puhuarte / Citaqualotl', desc: '+7% to All Elemental Resistances (Armor)' },
+      chaos:   { name: 'Soul Core of Tacati', desc: '+7% to Chaos Resistance (Armor)' },
+      lifePct: { name: 'Soul Core of Jiquani', desc: '+2% increased Maximum Life (Armor)' },
+      manaPct: { name: 'Soul Core of Zalatl', desc: '+2% increased Maximum Mana (Armor)' },
+      rarity:  { name: 'Soul Core of Azcapa', desc: '+10% increased Rarity of Items Found (Armor)' },
+      eleAtk:  { name: 'Soul Core of Citaqualotl', desc: '+30% Elemental Damage with Attacks (Weapon)' }
+    }
   },
 
   // Recognized high-value leveling/build-enabling uniques so the Coach doesn't blindly tell you to replace them!

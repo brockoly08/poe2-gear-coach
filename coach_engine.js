@@ -102,12 +102,14 @@ window.POE2_GEAR_COACH = (function () {
       }
     }
 
-    const targetRes = stage.targetRes;
+    const overcap = Math.max(0, Math.min(45, Number(state.overcapEleRes) || 0));
+    const targetRes = stage.targetRes + overcap;
+    const targetChaos = (Number(state.targetChaosRes) > 0) ? Number(state.targetChaosRes) : (state.level >= 65 ? 40 : 15);
     const gaps = {
       fireRes: Math.max(0, targetRes - sheet.fireRes),
       coldRes: Math.max(0, targetRes - sheet.coldRes),
       lightRes: Math.max(0, targetRes - sheet.lightRes),
-      chaosRes: Math.max(0, (state.level >= 65 ? 40 : 15) - sheet.chaosRes),
+      chaosRes: state.flags.ci ? 0 : Math.max(0, targetChaos - sheet.chaosRes),
       life: state.flags.ci ? 0 : Math.max(0, stage.targetLife - sheet.life),
       es: (['es', 'ev_es', 'ar_es'].includes(state.defenseType) || state.flags.ci)
         ? Math.max(0, stage.targetEs - sheet.es)
@@ -122,6 +124,7 @@ window.POE2_GEAR_COACH = (function () {
     return {
       stage,
       targetRes,
+      targetChaos,
       gaps,
       maxReqStr,
       maxReqDex,
@@ -171,38 +174,58 @@ window.POE2_GEAR_COACH = (function () {
       }
     }
 
-    // Greedily assign +12% Fire / Cold / Lightning Runes to largest elemental resistance gaps
+    // Greedily assign Runes (or Endgame Greater Runes + Soul Cores when Lv 65+ or Endgame Runes enabled)
+    const isEndgameRunes = !!state.endgameRunes || state.level >= 65;
+    const eleStep = isEndgameRunes ? 14 : 12;
     let remFire = Math.max(0, eff.targetRes - state.sheet.fireRes);
     let remCold = Math.max(0, eff.targetRes - state.sheet.coldRes);
     let remLight = Math.max(0, eff.targetRes - state.sheet.lightRes);
+    let remChaos = state.flags.ci ? 0 : Math.max(0, eff.targetChaos - state.sheet.chaosRes);
 
-    const counts = { desert: 0, glacial: 0, storm: 0, body: 0, iron: 0 };
+    const counts = { desert: 0, glacial: 0, storm: 0, allResCore: 0, chaosCore: 0, lifeCore: 0, body: 0, iron: 0 };
 
     for (let s = 0; s < plan.totalSocketsAvailable; s++) {
-      if (remFire >= remCold && remFire >= remLight && remFire > 0) {
+      const missingEleCount = (remFire > 0 ? 1 : 0) + (remCold > 0 ? 1 : 0) + (remLight > 0 ? 1 : 0);
+      if (isEndgameRunes && missingEleCount === 3 && Math.min(remFire, remCold, remLight) >= 7) {
+        counts.allResCore++;
+        remFire = Math.max(0, remFire - 7);
+        remCold = Math.max(0, remCold - 7);
+        remLight = Math.max(0, remLight - 7);
+        plan.projectedRes.fireRes = Math.min(eff.targetRes, plan.projectedRes.fireRes + 7);
+        plan.projectedRes.coldRes = Math.min(eff.targetRes, plan.projectedRes.coldRes + 7);
+        plan.projectedRes.lightRes = Math.min(eff.targetRes, plan.projectedRes.lightRes + 7);
+      } else if (remFire >= remCold && remFire >= remLight && remFire > 0) {
         counts.desert++;
-        remFire = Math.max(0, remFire - 12);
-        plan.projectedRes.fireRes = Math.min(75, plan.projectedRes.fireRes + 12);
+        remFire = Math.max(0, remFire - eleStep);
+        plan.projectedRes.fireRes = Math.min(eff.targetRes, plan.projectedRes.fireRes + eleStep);
       } else if (remCold >= remFire && remCold >= remLight && remCold > 0) {
         counts.glacial++;
-        remCold = Math.max(0, remCold - 12);
-        plan.projectedRes.coldRes = Math.min(75, plan.projectedRes.coldRes + 12);
+        remCold = Math.max(0, remCold - eleStep);
+        plan.projectedRes.coldRes = Math.min(eff.targetRes, plan.projectedRes.coldRes + eleStep);
       } else if (remLight > 0) {
         counts.storm++;
-        remLight = Math.max(0, remLight - 12);
-        plan.projectedRes.lightRes = Math.min(75, plan.projectedRes.lightRes + 12);
+        remLight = Math.max(0, remLight - eleStep);
+        plan.projectedRes.lightRes = Math.min(eff.targetRes, plan.projectedRes.lightRes + eleStep);
+      } else if (isEndgameRunes && remChaos > 0) {
+        counts.chaosCore++;
+        remChaos = Math.max(0, remChaos - 7);
       } else if (!state.flags.ci && eff.gaps.life > 0) {
-        counts.body++;
+        if (isEndgameRunes) counts.lifeCore++;
+        else counts.body++;
       } else {
         counts.iron++;
       }
     }
 
-    if (counts.desert > 0) plan.armorAssignments.push({ count: counts.desert, rune: 'Desert Rune', gain: `+${counts.desert * 12}% Fire Res (+${counts.desert * 14}% Greater)` });
-    if (counts.glacial > 0) plan.armorAssignments.push({ count: counts.glacial, rune: 'Glacial Rune', gain: `+${counts.glacial * 12}% Cold Res (+${counts.glacial * 14}% Greater)` });
-    if (counts.storm > 0) plan.armorAssignments.push({ count: counts.storm, rune: 'Storm Rune', gain: `+${counts.storm * 12}% Lightning Res (+${counts.storm * 14}% Greater)` });
+    const rPrefix = isEndgameRunes ? 'Greater ' : '';
+    if (counts.allResCore > 0) plan.armorAssignments.push({ count: counts.allResCore, rune: 'Soul Core of Puhuarte / All-Res', gain: `+${counts.allResCore * 7}% All Ele Res` });
+    if (counts.desert > 0) plan.armorAssignments.push({ count: counts.desert, rune: `${rPrefix}Desert Rune`, gain: `+${counts.desert * eleStep}% Fire Res` });
+    if (counts.glacial > 0) plan.armorAssignments.push({ count: counts.glacial, rune: `${rPrefix}Glacial Rune`, gain: `+${counts.glacial * eleStep}% Cold Res` });
+    if (counts.storm > 0) plan.armorAssignments.push({ count: counts.storm, rune: `${rPrefix}Storm Rune`, gain: `+${counts.storm * eleStep}% Lightning Res` });
+    if (counts.chaosCore > 0) plan.armorAssignments.push({ count: counts.chaosCore, rune: 'Soul Core of Tacati', gain: `+${counts.chaosCore * 7}% Chaos Res` });
+    if (counts.lifeCore > 0) plan.armorAssignments.push({ count: counts.lifeCore, rune: 'Soul Core of Jiquani', gain: `+${counts.lifeCore * 2}% Maximum Life` });
     if (counts.body > 0) plan.armorAssignments.push({ count: counts.body, rune: 'Body Rune', gain: `+${counts.body * 25} Maximum Life` });
-    if (counts.iron > 0) plan.armorAssignments.push({ count: counts.iron, rune: 'Iron Rune', gain: `+${counts.iron * 20}% Local Armour/Evasion/ES` });
+    if (counts.iron > 0) plan.armorAssignments.push({ count: counts.iron, rune: `${rPrefix}Iron Rune`, gain: `+${counts.iron * (isEndgameRunes ? 25 : 20)}% Local Armour/Evasion/ES` });
 
     // Weapon socket advice
     const wep = items.weapon;
@@ -212,9 +235,12 @@ window.POE2_GEAR_COACH = (function () {
       const usableW = openW + canAddW;
       if (usableW > 0) {
         const isPhys = wep.physDps >= wep.eleDps;
-        const runeChoice = (state.weights.flatCold || 0) >= 3 && wep.physDps < 180
-          ? 'Greater Glacial Runes (or Iron Runes)'
-          : isPhys ? 'Iron Runes (+20% Phys each)' : 'Greater Glacial / Storm / Desert Runes';
+        const isEleBuild = ['cold_attack', 'fire_attack', 'light_attack'].includes(state.damageStyle);
+        const runeChoice = isEndgameRunes && isEleBuild
+          ? 'Soul Core of Citaqualotl (+30% Ele Dmg w/ Attacks) or Greater Iron Runes'
+          : (state.weights.flatCold || 0) >= 3 && wep.physDps < 180
+            ? 'Greater Glacial Runes (or Iron Runes)'
+            : isPhys ? `${rPrefix}Iron Runes (+${isEndgameRunes ? 25 : 20}% Phys each)` : 'Greater Glacial / Storm / Desert Runes';
         plan.weaponAdvice = {
           sockets: usableW,
           artificers: canAddW,
@@ -223,6 +249,7 @@ window.POE2_GEAR_COACH = (function () {
       }
     }
 
+    plan.isEndgameRunes = isEndgameRunes;
     plan.socketSlots = socketSlots;
     return plan;
   }
@@ -507,10 +534,30 @@ window.POE2_GEAR_COACH = (function () {
     };
   }
 
-  // Build slot-specific dynamic weights (SUBTRACTING old item's stats first!)
+  // Exact Trade Weighted Sum replica for a currently equipped item (powers "Beat My Current Item" floor!)
+  function scoreItemWithWeights(slotId, item, weights) {
+    if (!item || !item.stats || !weights) return 0;
+    const s = item.stats;
+    let total = 0;
+    for (const [k, w] of Object.entries(weights)) {
+      if (!w || w <= 0) continue;
+      let val = Number(s[k]) || 0;
+      // Avoid double-counting All Ele Res / All Attributes already added to single res/attr totals by parser
+      if (k === 'fireRes' || k === 'coldRes' || k === 'lightRes') {
+        val = Math.max(0, val - (s.allEleRes || 0));
+      } else if (k === 'str' || k === 'dex' || k === 'int') {
+        val = Math.max(0, val - (s.allAttr || 0));
+      }
+      if (val > 0) total += val * w;
+    }
+    return Math.round(total);
+  }
+
+  // Build slot-specific dynamic weights (SUBTRACTING old item's stats first + respecting per-slot overrides!)
   function computeSlotWeights(slotId, state, eff) {
     const oldItem = state.items[slotId];
-    const baseWeights = Object.assign({}, state.weights);
+    const slotOverrides = (state.slotWeightOverrides && state.slotWeightOverrides[slotId]) || {};
+    const baseWeights = Object.assign({}, state.weights, slotOverrides);
     const s = state.sheet;
 
     // Effective sheet WITHOUT the old item in this slot
@@ -530,6 +577,7 @@ window.POE2_GEAR_COACH = (function () {
     const gFire = Math.max(0, eff.targetRes - without.fireRes);
     const gCold = Math.max(0, eff.targetRes - without.coldRes);
     const gLight = Math.max(0, eff.targetRes - without.lightRes);
+    const gChaos = state.flags.ci ? 0 : Math.max(0, eff.targetChaos - without.chaosRes);
     const gLife = state.flags.ci ? 0 : Math.max(0, eff.stage.targetLife - without.life);
     const gSpirit = Math.max(0, state.targetSpirit - without.spirit);
 
@@ -538,35 +586,38 @@ window.POE2_GEAR_COACH = (function () {
 
     for (const [statKey, meta] of Object.entries(DATA.stats)) {
       if (!meta.slots.includes(slotId)) continue;
+      const hasExplicitOverride = Object.prototype.hasOwnProperty.call(slotOverrides, statKey);
       let w = Number(baseWeights[statKey]) || 0;
 
-      // Dynamic resistance adjustment based on exact gap after removing old item
-      if (statKey === 'fireRes') {
-        w = gFire >= 20 ? 3.5 : gFire >= 10 ? 2.6 : gFire > 0 ? 1.6 : 0.4;
-      } else if (statKey === 'coldRes') {
-        w = gCold >= 20 ? 3.5 : gCold >= 10 ? 2.6 : gCold > 0 ? 1.6 : 0.4;
-      } else if (statKey === 'lightRes') {
-        w = gLight >= 20 ? 3.5 : gLight >= 10 ? 2.6 : gLight > 0 ? 1.6 : 0.4;
-      } else if (statKey === 'allEleRes') {
-        const sumG = (gFire > 0 ? 1 : 0) + (gCold > 0 ? 1 : 0) + (gLight > 0 ? 1 : 0);
-        w = sumG >= 3 ? 7.0 : sumG === 2 ? 5.5 : sumG === 1 ? 3.0 : 1.0;
-      } else if (statKey === 'chaosRes') {
-        w = state.flags.ci ? 0 : (without.chaosRes < 15 ? 2.4 : without.chaosRes < 40 ? 1.6 : 0.8);
-      } else if (statKey === 'life') {
-        w = state.flags.ci ? 0 : (gLife >= 250 ? 1.7 : gLife >= 100 ? 1.4 : 1.0);
-      } else if (statKey === 'spirit') {
-        w = gSpirit > 0 ? Math.max(w, 3.2) : (w > 0 ? w * 0.5 : 0);
-      } else if (statKey === 'accuracy' && eff.hasLycosidae) {
-        w = Math.max(w, 0.35);
-      } else if (statKey === 'str' && without.str < eff.maxReqStr) {
-        w = Math.max(w, 2.5);
-        notes.push(`Removing old ${slotId} drops STR to ${without.str} (need ${eff.maxReqStr}) — boosted STR weight!`);
-      } else if (statKey === 'dex' && without.dex < eff.maxReqDex) {
-        w = Math.max(w, 2.5);
-        notes.push(`Removing old ${slotId} drops DEX to ${without.dex} (need ${eff.maxReqDex}) — boosted DEX weight!`);
-      } else if (statKey === 'int' && without.int < eff.maxReqInt) {
-        w = Math.max(w, 2.5);
-        notes.push(`Removing old ${slotId} drops INT to ${without.int} (need ${eff.maxReqInt}) — boosted INT weight!`);
+      // Only apply automatic dynamic gap boosting when user hasn't explicitly locked a per-slot override!
+      if (!hasExplicitOverride) {
+        if (statKey === 'fireRes') {
+          w = gFire >= 20 ? 3.5 : gFire >= 10 ? 2.6 : gFire > 0 ? 1.6 : 0.4;
+        } else if (statKey === 'coldRes') {
+          w = gCold >= 20 ? 3.5 : gCold >= 10 ? 2.6 : gCold > 0 ? 1.6 : 0.4;
+        } else if (statKey === 'lightRes') {
+          w = gLight >= 20 ? 3.5 : gLight >= 10 ? 2.6 : gLight > 0 ? 1.6 : 0.4;
+        } else if (statKey === 'allEleRes') {
+          const sumG = (gFire > 0 ? 1 : 0) + (gCold > 0 ? 1 : 0) + (gLight > 0 ? 1 : 0);
+          w = sumG >= 3 ? 7.0 : sumG === 2 ? 5.5 : sumG === 1 ? 3.0 : 1.0;
+        } else if (statKey === 'chaosRes') {
+          w = state.flags.ci ? 0 : (gChaos >= 25 ? 3.2 : gChaos > 0 ? 2.2 : 0.8);
+        } else if (statKey === 'life') {
+          w = state.flags.ci ? 0 : (gLife >= 250 ? 1.7 : gLife >= 100 ? 1.4 : 1.0);
+        } else if (statKey === 'spirit') {
+          w = gSpirit > 0 ? Math.max(w, 3.2) : (w > 0 ? w * 0.5 : 0);
+        } else if (statKey === 'accuracy' && eff.hasLycosidae) {
+          w = Math.max(w, 0.35);
+        } else if (statKey === 'str' && without.str < eff.maxReqStr) {
+          w = Math.max(w, 2.5);
+          notes.push(`Removing old ${slotId} drops STR to ${without.str} (need ${eff.maxReqStr}) — boosted STR weight!`);
+        } else if (statKey === 'dex' && without.dex < eff.maxReqDex) {
+          w = Math.max(w, 2.5);
+          notes.push(`Removing old ${slotId} drops DEX to ${without.dex} (need ${eff.maxReqDex}) — boosted DEX weight!`);
+        } else if (statKey === 'int' && without.int < eff.maxReqInt) {
+          w = Math.max(w, 2.5);
+          notes.push(`Removing old ${slotId} drops INT to ${without.int} (need ${eff.maxReqInt}) — boosted INT weight!`);
+        }
       }
 
       if (w > 0.05) {
@@ -574,12 +625,15 @@ window.POE2_GEAR_COACH = (function () {
       }
     }
 
+    const overrideCount = Object.keys(slotOverrides).length;
+    if (overrideCount > 0) notes.unshift(`${overrideCount} per-slot custom weight override${overrideCount > 1 ? 's' : ''} active on this slot.`);
     if (gFire >= 15) notes.push(`Fire Res gap (${without.fireRes}% -> ${eff.targetRes}%) prioritized.`);
     if (gCold >= 15) notes.push(`Cold Res gap (${without.coldRes}% -> ${eff.targetRes}%) prioritized.`);
     if (gLight >= 15) notes.push(`Lightning Res gap (${without.lightRes}% -> ${eff.targetRes}%) prioritized.`);
+    if (gChaos >= 15) notes.push(`Chaos Res gap (${without.chaosRes}% -> ${eff.targetChaos}%) prioritized.`);
     if (gSpirit > 0 && ['chest', 'amulet'].includes(slotId)) notes.push(`Need +${gSpirit} Spirit — Spirit weighted high!`);
 
-    return { weights: dyn, without, gapsWithout: { gFire, gCold, gLight, gLife, gSpirit }, notes };
+    return { weights: dyn, without, gapsWithout: { gFire, gCold, gLight, gChaos, gLife, gSpirit }, notes, overrideCount };
   }
 
   // 1-Click Sheet Estimator from Pasted Gear + Act/Stage + Campaign Spirit (saves typing 10 numbers!)
@@ -673,31 +727,91 @@ window.POE2_GEAR_COACH = (function () {
       sort: {}
     };
 
-    // Weapon specific search — STRICTLY respects user's chosen Weapon Type!
+    // Endgame global crafting filters (Min iLvl & Uncorrupted Only)
+    const minIlvl = Number(state.minIlvl) || 0;
+    if (minIlvl > 0) {
+      queryObj.query.filters.type_filters.filters.ilvl = { min: minIlvl };
+    }
+    if (state.uncorruptedOnly) {
+      queryObj.query.filters.misc_filters = { filters: { corrupted: { option: 'false' } } };
+    }
+
+    const endgameCraftNotes = [];
+    if (minIlvl > 0) endgameCraftNotes.push(`Min iLvl ${minIlvl}+`);
+    if (state.uncorruptedOnly) endgameCraftNotes.push('Uncorrupted Only');
+
+    const beatPct = Math.max(0, Number(state.beatEquippedPct) || 0);
+    const dmgMeta = getDamageStyle(state.damageStyle);
+
+    // Build reusable hard AND crafting/skill filters (Open Prefix/Suffix, +Skills)
+    const buildGlobalAndFilters = (targetSlotId) => {
+      const f = [];
+      if (state.openAffix === 'prefix') {
+        f.push({ id: DATA.craftingStats.emptyPrefix, value: { min: 1 } });
+      } else if (state.openAffix === 'suffix') {
+        f.push({ id: DATA.craftingStats.emptySuffix, value: { min: 1 } });
+      }
+      const minSkills = Number(state.minSkillLevel) || 0;
+      if (minSkills > 0 && dmgMeta && dmgMeta.skillStat && DATA.stats[dmgMeta.skillStat]) {
+        const sMeta = DATA.stats[dmgMeta.skillStat];
+        if (sMeta.slots.includes(targetSlotId)) {
+          f.push({ id: sMeta.id, value: { min: minSkills } });
+        }
+      }
+      return f;
+    };
+
+    // Weapon specific search — STRICTLY respects user's chosen Weapon Type & Weapon Focus Mode!
     if (slotId === 'weapon') {
       const wepCat = state.weaponCategory || (oldItem && DATA.weaponTradeCategories[oldItem.itemClass]) || profile.weaponCategory || 'weapon.onesword';
       const wepMeta = getWeaponMeta(wepCat);
-      const dmgMeta = getDamageStyle(state.damageStyle);
-      const sortMode = wepMeta.isCaster ? 'weighted' : (dmgMeta.sort === 'pdps' ? 'pdps' : wepMeta.sort);
+      const userFocus = state.weaponFocus || 'auto';
+      const sortMode = userFocus !== 'auto'
+        ? userFocus
+        : (wepMeta.isCaster ? 'weighted' : (dmgMeta.sort === 'pdps' ? 'pdps' : wepMeta.sort));
       queryObj.query.filters.type_filters.filters.category.option = wepCat;
       delete queryObj.query.filters.type_filters.filters.rarity;
 
-      if (sortMode === 'dps' || sortMode === 'pdps') {
+      if (['dps', 'pdps', 'edps', 'crit', 'aps'].includes(sortMode)) {
         const exp = expectedWeaponDpsForLevel(maxLvl, wepCat);
-        const cur = oldItem ? (sortMode === 'pdps' ? (oldItem.physDps || oldItem.totalDps) : oldItem.totalDps) : 0;
-        const minDps = Math.max(Math.round(cur * 1.1), Math.round(exp * 0.6));
-        const dpsKey = sortMode === 'pdps' ? 'pdps' : 'dps';
-        queryObj.query.filters.equipment_filters = { filters: {} };
-        queryObj.query.filters.equipment_filters.filters[dpsKey] = { min: minDps };
+        const cur = oldItem ? (sortMode === 'pdps' ? (oldItem.physDps || oldItem.totalDps) : sortMode === 'edps' ? (oldItem.eleDps || oldItem.totalDps) : oldItem.totalDps) : 0;
+        const mult = beatPct > 0 ? (1 + beatPct / 100) : 1.05;
+        const minDps = Math.max(Math.round(cur * mult), Math.round(exp * 0.6));
+        const dpsKey = (sortMode === 'pdps' || sortMode === 'edps') ? sortMode : 'dps';
+        const eqF = {};
+        eqF[dpsKey] = { min: minDps };
+        const extraTags = [];
+        if (sortMode === 'crit') {
+          const minCrit = Math.max(8, oldItem && oldItem.critChanceLocal ? Math.round(oldItem.critChanceLocal * 10) / 10 : 8);
+          eqF.crit = { min: minCrit };
+          extraTags.push(`Crit ${minCrit}%+`);
+        } else if (sortMode === 'aps') {
+          const minAps = 1.65;
+          eqF.aps = { min: minAps };
+          extraTags.push(`APS ${minAps}+`);
+        }
+        queryObj.query.filters.equipment_filters = { filters: eqF };
+        const wepAnd = buildGlobalAndFilters('weapon');
+        if (wepAnd.length > 0) {
+          queryObj.query.stats = [{ type: 'and', filters: wepAnd }];
+          if (state.openAffix === 'prefix') extraTags.push('Open Prefix');
+          if (state.openAffix === 'suffix') extraTags.push('Open Suffix');
+          if (Number(state.minSkillLevel) > 0) extraTags.push(`+${state.minSkillLevel} Skills`);
+        }
         queryObj.sort[dpsKey] = 'desc';
         return {
           url: `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(JSON.stringify(queryObj))}`,
-          mode: `${wepMeta.label} (${dpsKey.toUpperCase()})`,
+          mode: `${wepMeta.label} (${sortMode.toUpperCase()})`,
           minDps,
+          currentScore: cur > 0 ? Math.round(cur) : null,
+          minSum: minDps,
           maxPrice,
           weightsUsed: {},
-          topTags: [wepMeta.label, `Sort: ${dpsKey.toUpperCase()}`, `Min ${minDps}+`],
-          notes: [`Locked strictly to ${wepMeta.label} (${wepCat}), sorted by highest ${dpsKey.toUpperCase()} (floor: ${minDps}+, max Lv ${maxLvl}, <= ${maxPrice} ${state.currency}).`]
+          topTags: [wepMeta.label, `Min ${minDps}+ ${dpsKey.toUpperCase()}`, ...extraTags].slice(0, 3),
+          notes: [
+            `Locked strictly to ${wepMeta.label} (${wepCat}), sorted by highest ${dpsKey.toUpperCase()} (floor: ${minDps}+, max Lv ${maxLvl}, <= ${maxPrice} ${state.currency}).`,
+            ...(endgameCraftNotes.length > 0 ? [`Endgame filters: ${endgameCraftNotes.join(' • ')}`] : [])
+          ]
         };
       }
     }
@@ -749,12 +863,19 @@ window.POE2_GEAR_COACH = (function () {
       }
     }
 
-    // Compute dynamic weighted sum
-    const { weights, gapsWithout, notes } = computeSlotWeights(slotId, state, eff);
+    // Compute dynamic weighted sum (including per-slot custom overrides!)
+    const { weights, gapsWithout, notes, overrideCount } = computeSlotWeights(slotId, state, eff);
     const statGroups = [];
 
-    // Hard AND requirements where appropriate (Boots Movement Speed, or optional +Spirit on Chest/Amulet)
-    const andFilters = [];
+    // Hard AND requirements (Boots MS, optional +Spirit, Open Prefix/Suffix, +Skills)
+    const andFilters = buildGlobalAndFilters(slotId);
+    if (state.openAffix === 'prefix') notes.unshift('Crafting Filter: Must have at least 1 Open Prefix.');
+    if (state.openAffix === 'suffix') notes.unshift('Crafting Filter: Must have at least 1 Open Suffix.');
+    if (Number(state.minSkillLevel) > 0 && dmgMeta && dmgMeta.skillStat && DATA.stats[dmgMeta.skillStat] && DATA.stats[dmgMeta.skillStat].slots.includes(slotId)) {
+      notes.unshift(`Endgame Filter: Requires at least +${state.minSkillLevel} ${DATA.stats[dmgMeta.skillStat].short}.`);
+    }
+    if (endgameCraftNotes.length > 0) notes.unshift(`Endgame Filters: ${endgameCraftNotes.join(' • ')}`);
+
     if (slotId === 'boots') {
       andFilters.push({ id: DATA.stats.moveSpeed.id, value: { min: eff.stage.targetMs } });
     }
@@ -766,13 +887,26 @@ window.POE2_GEAR_COACH = (function () {
       statGroups.push({ type: 'and', filters: andFilters });
     }
 
-    // Build Weighted Sum group (top 10 highest-impact stats for clean UI)
+    // Build Weighted Sum group (top 12 highest-impact stats for clean PoE 2 Trade UI)
     const weightFilters = Object.entries(weights)
       .sort((a, b) => (b[1] * 10) - (a[1] * 10))
-      .slice(0, 11)
+      .slice(0, 12)
       .map(([k, w]) => ({ id: DATA.stats[k].id, value: { weight: w } }));
 
-    const minSum = opts.requireSpirit ? 75 : (slotId === 'weapon' ? 80 : 110);
+    // Beat My Current Item Score Floor!
+    const activeWeightSubset = {};
+    for (const [k, w] of Object.entries(weights).sort((a, b) => (b[1] * 10) - (a[1] * 10)).slice(0, 12)) {
+      activeWeightSubset[k] = w;
+    }
+    const currentScore = oldItem ? scoreItemWithWeights(slotId, oldItem, activeWeightSubset) : null;
+    const baseMinSum = opts.requireSpirit ? 75 : (slotId === 'weapon' ? 80 : 110);
+    let minSum = baseMinSum;
+    if (currentScore && currentScore > 40 && beatPct > 0) {
+      const targetBeat = Math.round(currentScore * (1 + beatPct / 100));
+      minSum = Math.max(baseMinSum, targetBeat);
+      notes.unshift(`Beat Equipped Floor: Your ${oldItem.name} scores ${currentScore} -> Trade Min set to ${minSum} (+${beatPct}%).`);
+    }
+
     statGroups.push({
       type: 'weight',
       value: { min: minSum },
@@ -792,6 +926,9 @@ window.POE2_GEAR_COACH = (function () {
       url: `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(JSON.stringify(queryObj))}`,
       mode: 'WEIGHTED_SUM',
       maxPrice,
+      currentScore,
+      minSum,
+      overrideCount,
       weightsUsed: weights,
       topTags,
       notes
@@ -866,6 +1003,7 @@ window.POE2_GEAR_COACH = (function () {
     getWeaponMeta,
     getDamageStyle,
     buildCustomWeights,
+    scoreItemWithWeights,
     computeEffectiveStats,
     estimateSheetFromGear,
     solveFreeRunes,

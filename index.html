@@ -30,7 +30,7 @@
     <div class="topbar-left">
       <div class="brand-badge">PoE 2 • 1.0</div>
       <div>
-        <h1>Gear Upgrade Coach <span class="ver-tag">v1.2</span></h1>
+        <h1>Gear Upgrade Coach <span class="ver-tag">v1.3</span></h1>
         <p class="subtitle">Instant Ctrl+V gear paste or PoB 2 import • Auto-split budget • Live Weighted Trade links • Free Rune cap solver</p>
       </div>
     </div>
@@ -75,7 +75,7 @@
         </div>
         <div class="field field-auto">
           <label>&nbsp;</label>
-          <button id="btnToggleSettings" class="btn btn-secondary" aria-expanded="false">Build Settings &#9662;</button>
+          <button id="btnToggleSettings" class="btn btn-secondary" aria-expanded="false">Endgame &amp; Filters <span id="endgameFilterBadge" class="badge-dot hidden"></span> &#9662;</button>
         </div>
       </div>
 
@@ -107,33 +107,97 @@
         </div>
       </div>
 
-      <!-- COLLAPSIBLE ADVANCED BUILD SETTINGS -->
-      <div id="advancedSettingsDrawer" class="setup-flags-row hidden">
-        <div class="flag-group">
-          <span class="flag-label">League:</span>
-          <select id="selectLeague" class="compact-select"></select>
+      <!-- COLLAPSIBLE ENDGAME & ADVANCED CRAFTING FILTERS -->
+      <div id="advancedSettingsDrawer" class="setup-flags-drawer hidden">
+        <div class="setup-flags-row">
+          <div class="flag-group">
+            <span class="flag-label">Weapon Focus:</span>
+            <select id="selectWeaponFocus" class="compact-select"></select>
+          </div>
+          <div class="flag-group" title="Auto-sets Trade's Weighted Sum Min above your currently equipped item's score so you only see real upgrades!">
+            <span class="flag-label">Beat Equipped:</span>
+            <select id="selectBeatEquipped" class="compact-select">
+              <option value="0">Off</option>
+              <option value="5">+5% Upgrade</option>
+              <option value="15">+15% Upgrade</option>
+              <option value="25">+25% Big Jump</option>
+            </select>
+          </div>
+          <div class="flag-group">
+            <span class="flag-label">Open Affix:</span>
+            <select id="selectOpenAffix" class="compact-select">
+              <option value="any">Any</option>
+              <option value="prefix">Open Prefix</option>
+              <option value="suffix">Open Suffix</option>
+            </select>
+          </div>
+          <div class="flag-group" title="Hard AND filter for your build's primary +Level of Skills on Amulet, Gloves, Weapon &amp; Focus">
+            <span class="flag-label">Req +Skills:</span>
+            <select id="selectMinSkillLevel" class="compact-select">
+              <option value="0">Any</option>
+              <option value="1">+1+ Skills</option>
+              <option value="2">+2+ Skills</option>
+              <option value="3">+3+ Skills</option>
+              <option value="4">+4+ Skills</option>
+            </select>
+          </div>
+          <div class="flag-group" title="Minimum Item Level for T1 endgame crafting bases (e.g. 81 or 82; 0 = Any)">
+            <span class="flag-label">Min iLvl:</span>
+            <input id="inputMinIlvl" type="number" min="0" max="100" step="1" value="0" class="tiny-input" />
+          </div>
+          <div class="flag-group">
+            <span class="flag-label">Ele Overcap:</span>
+            <select id="selectOvercapRes" class="compact-select">
+              <option value="0">75% Normal</option>
+              <option value="15">+15% (90%)</option>
+              <option value="30">+30% (105%)</option>
+            </select>
+          </div>
+          <div class="flag-group">
+            <span class="flag-label">Chaos Target:</span>
+            <select id="selectTargetChaos" class="compact-select">
+              <option value="0">Auto (15/40%)</option>
+              <option value="40">40%</option>
+              <option value="60">60%</option>
+              <option value="75">75% Cap</option>
+            </select>
+          </div>
         </div>
-        <div class="flag-group">
-          <span class="flag-label">Target Spirit:</span>
-          <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="90" class="tiny-input" />
+        <div class="setup-flags-row">
+          <div class="flag-group">
+            <span class="flag-label">League:</span>
+            <select id="selectLeague" class="compact-select"></select>
+          </div>
+          <div class="flag-group">
+            <span class="flag-label">Target Spirit:</span>
+            <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="90" class="tiny-input" />
+          </div>
+          <label class="toggle-chip" title="Only show Uncorrupted items so you can still add Runes, Quality, Anoints or Exalt slam">
+            <input id="flagUncorrupted" type="checkbox" />
+            <span>Uncorrupted Only</span>
+          </label>
+          <label class="toggle-chip" title="Recommend Greater Runes (+14% Res / +25% Def) &amp; Endgame Soul Cores (Tacati, Jiquani, Citaqualotl)">
+            <input id="flagEndgameRunes" type="checkbox" />
+            <span>Endgame Soul Cores</span>
+          </label>
+          <label class="toggle-chip" title="Lycosidae doubles all Flat Accuracy Rating -> huge Crit fuel for Amazon">
+            <input id="flagLycosidae" type="checkbox" />
+            <span>Lycosidae (2x Acc)</span>
+          </label>
+          <label class="toggle-chip" title="Beastial Skin doubles Body Armour Evasion Rating">
+            <input id="flagBeastial" type="checkbox" />
+            <span>Beastial Skin (2x EV)</span>
+          </label>
+          <label class="toggle-chip" title="Chaos Inoculation: Life = 1, Chaos Immune, Pure Energy Shield">
+            <input id="flagCI" type="checkbox" />
+            <span>CI</span>
+          </label>
+          <label class="toggle-chip" title="Filter PoE 2 Trade links to Instant Buyout Only (securable)">
+            <input id="flagInstantBuyout" type="checkbox" />
+            <span>Instant Buyout</span>
+          </label>
+          <span id="profileDesc" class="profile-desc"></span>
         </div>
-        <label class="toggle-chip" title="Lycosidae doubles all Flat Accuracy Rating -> huge Crit fuel for Amazon">
-          <input id="flagLycosidae" type="checkbox" />
-          <span>Lycosidae (2x Accuracy)</span>
-        </label>
-        <label class="toggle-chip" title="Beastial Skin doubles Body Armour Evasion Rating">
-          <input id="flagBeastial" type="checkbox" />
-          <span>Beastial Skin (2x Chest EV)</span>
-        </label>
-        <label class="toggle-chip" title="Chaos Inoculation: Life = 1, Chaos Immune, Pure Energy Shield">
-          <input id="flagCI" type="checkbox" />
-          <span>Chaos Inoculation (CI)</span>
-        </label>
-        <label class="toggle-chip" title="Filter PoE 2 Trade links to Instant Buyout Only (securable)">
-          <input id="flagInstantBuyout" type="checkbox" />
-          <span>Instant Buyout Only</span>
-        </label>
-        <span id="profileDesc" class="profile-desc"></span>
       </div>
 
       <!-- LIVE CHARACTER SHEET -->
@@ -336,14 +400,20 @@
         <!-- CUSTOM STAT WEIGHT EDITOR -->
         <div class="panel">
           <div class="panel-head">
-            <h2>Custom Stat Weights</h2>
-            <button id="btnResetWeights" class="btn btn-xs btn-ghost">Reset Preset</button>
+            <h2>Custom Stat Weights <small>(60 verified mods)</small></h2>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button id="btnExportWeights" class="btn btn-xs btn-secondary" title="Copy your custom build + weight preset code to share with friends">Share</button>
+              <button id="btnImportWeights" class="btn btn-xs btn-secondary" title="Paste a shared Gear Coach build/weight preset code">Import</button>
+              <button id="btnResetWeights" class="btn btn-xs btn-ghost">Reset</button>
+            </div>
           </div>
           <p class="panel-note">
-            Fine-tune any weight (<code>0</code> = ignore). Missing resists, Spirit, Life &amp; Attributes still auto-boost per slot.
+            Fine-tune any global weight (<code>0</code> = ignore), or click <strong>Weights</strong> on any slot card for <strong>per-slot overrides</strong>!
           </p>
+          <input id="inputWeightSearch" type="text" class="weight-search-input" placeholder="Search 60 stats (e.g. phys, skill, deflect, extra, leech)..." />
           <div class="weight-filter-tabs">
             <button class="w-tab active" data-group="all">All</button>
+            <button class="w-tab" data-group="skills">+Skills</button>
             <button class="w-tab" data-group="offense">Offense</button>
             <button class="w-tab" data-group="defense">Defense</button>
             <button class="w-tab" data-group="resist">Resists</button>
@@ -365,8 +435,11 @@
       </div>
       <div id="modalBody" class="modal-body"></div>
       <div class="modal-foot">
-        <a id="modalTradeLink" class="btn btn-gold" href="#" target="_blank" rel="noopener">Open in PoE 2 Trade &#8599;</a>
-        <button id="btnCopyTradeUrl" class="btn btn-secondary">Copy Link</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <a id="modalTradeLink" class="btn btn-gold" href="#" target="_blank" rel="noopener">Open in PoE 2 Trade &#8599;</a>
+          <button id="btnCopyTradeUrl" class="btn btn-secondary">Copy Link</button>
+        </div>
+        <button id="btnResetSlotOverrides" class="btn btn-xs btn-ghost">Reset Slot Overrides</button>
       </div>
     </div>
   </div>
@@ -395,7 +468,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <footer class="footer">
-    <span>PoE 2 1.0 Gear Upgrade Coach v1.2 — 100% Free, Open-Source &amp; Client-Side (No Backend, Local Auto-Save).</span>
+    <span>PoE 2 1.0 Gear Upgrade Coach v1.3 — 100% Free, Open-Source &amp; Client-Side (No Backend, Local Auto-Save).</span>
     <span>Sister tool to <a href="https://brockoly08.github.io/poe2-build-forge/" target="_blank" rel="noopener">PoE 2 1.0 Build Forge</a> • Not affiliated with Grinding Gear Games.</span>
   </footer>
 

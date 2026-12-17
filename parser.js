@@ -1,4 +1,4 @@
-// PoE 2 1.0 Gear Upgrade Coach v1.2 — Client-Side Item, Batch, .build & PoB 2 Code Parser
+// PoE 2 1.0 Gear Upgrade Coach v1.3 — Client-Side Item, Batch, .build & PoB 2 Code Parser
 
 window.POE2_GEAR_PARSER = (function () {
   const DATA = window.POE2_GEAR_DATA;
@@ -96,12 +96,18 @@ window.POE2_GEAR_PARSER = (function () {
       hasAltMetadata: false,
       modLines: [],
       stats: {
-        life: 0, esGlobal: 0, esLocal: 0, spirit: 0,
+        life: 0, esGlobal: 0, esLocal: 0, esPct: 0, evPct: 0, arPct: 0,
+        deflectEv: 0, deflectAr: 0, stunThresh: 0, spirit: 0,
         fireRes: 0, coldRes: 0, lightRes: 0, allEleRes: 0, chaosRes: 0,
-        moveSpeed: 0, accuracy: 0, attackSpeed: 0, castSpeed: 0,
+        moveSpeed: 0, accuracy: 0, attackSpeed: 0, castSpeed: 0, skillSpeed: 0,
+        physDmgPct: 0, eleDmgAttacks: 0,
         flatCold: 0, flatPhys: 0, flatFire: 0, flatLight: 0,
+        extraCold: 0, extraFire: 0, extraLight: 0, extraChaos: 0,
         coldDmg: 0, fireDmg: 0, lightDmg: 0, chaosDmg: 0, spellDmg: 0,
-        critChance: 0, critMulti: 0, meleeSkills: 0, projSkills: 0, spellSkills: 0,
+        critChance: 0, spellCrit: 0, critMulti: 0, localCrit: 0, localCritMulti: 0,
+        freezeBuildup: 0, lifeLeech: 0, manaLeech: 0,
+        meleeSkills: 0, projSkills: 0, spellSkills: 0, minionSkills: 0, attackSkills: 0,
+        coldSpellSkills: 0, fireSpellSkills: 0, lightSpellSkills: 0, chaosSpellSkills: 0,
         str: 0, dex: 0, int: 0, allAttr: 0,
         mana: 0, manaRegen: 0, lifeRegen: 0, rarity: 0,
         manaOnKill: 0, lifeOnKill: 0
@@ -263,35 +269,60 @@ window.POE2_GEAR_PARSER = (function () {
           continue;
         }
       }
-      if ((m = line.match(/^([+-]?\d+)\s+to Accuracy Rating$/i))) { item.stats.accuracy += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Attack Speed$/i))) { item.stats.attackSpeed += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Cast Speed$/i))) { item.stats.castSpeed += Number(m[1]); continue; }
-      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Cold\s+damage\s+to\s+Attacks$/i))) {
+      if ((m = line.match(/^([+-]?\d+)\s+to Accuracy Rating\b/i))) { item.stats.accuracy += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Physical Damage\b/i))) { item.stats.physDmgPct += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Elemental Damage with Attacks\b/i))) { item.stats.eleDmgAttacks += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Attack Speed\b/i))) { item.stats.attackSpeed += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Cast Speed\b/i))) { item.stats.castSpeed += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Skill Speed\b/i))) { item.stats.skillSpeed += Number(m[1]); continue; }
+      if ((m = line.match(/^Gain\s+(\d+)%\s+of Damage as Extra Cold Damage\b/i))) { item.stats.extraCold += Number(m[1]); continue; }
+      if ((m = line.match(/^Gain\s+(\d+)%\s+of Damage as Extra Fire Damage\b/i))) { item.stats.extraFire += Number(m[1]); continue; }
+      if ((m = line.match(/^Gain\s+(\d+)%\s+of Damage as Extra Lightning Damage\b/i))) { item.stats.extraLight += Number(m[1]); continue; }
+      if ((m = line.match(/^Gain\s+(\d+)%\s+of Damage as Extra Chaos Damage\b/i))) { item.stats.extraChaos += Number(m[1]); continue; }
+      if ((m = line.match(/^Gain Deflection Rating equal to\s+(\d+)%\s+of Evasion Rating\b/i))) { item.stats.deflectEv += Number(m[1]); continue; }
+      if ((m = line.match(/^Gain Deflection Rating equal to\s+(\d+)%\s+of Armour\b/i))) { item.stats.deflectAr += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased maximum Energy Shield\b/i))) { item.stats.esPct += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Evasion Rating\b/i))) { item.stats.evPct += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Armour\b/i))) { item.stats.arPct += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)\s+to Stun Threshold\b/i))) { item.stats.stunThresh += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Freeze Buildup\b/i))) { item.stats.freezeBuildup += Number(m[1]); continue; }
+      if ((m = line.match(/^Leeche?s?\s+(\d+(?:\.\d+)?)%\s+of Physical(?: Attack)? Damage as Life\b/i))) { item.stats.lifeLeech += Number(m[1]); continue; }
+      if ((m = line.match(/^Leeche?s?\s+(\d+(?:\.\d+)?)%\s+of Physical(?: Attack)? Damage as Mana\b/i))) { item.stats.manaLeech += Number(m[1]); continue; }
+      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Cold\s+damage\s+to\s+Attacks\b/i))) {
         item.stats.flatCold += (Number(m[1]) + Number(m[2])) / 2;
         continue;
       }
-      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Physical\s+damage\s+to\s+Attacks$/i))) {
+      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Physical\s+damage\s+to\s+Attacks\b/i))) {
         item.stats.flatPhys += (Number(m[1]) + Number(m[2])) / 2;
         continue;
       }
-      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Fire\s+damage\s+to\s+Attacks$/i))) {
+      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Fire\s+damage\s+to\s+Attacks\b/i))) {
         item.stats.flatFire += (Number(m[1]) + Number(m[2])) / 2;
         continue;
       }
-      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Lightning\s+damage\s+to\s+Attacks$/i))) {
+      if ((m = line.match(/^Adds\s+(\d+)\s+to\s+(\d+)\s+Lightning\s+damage\s+to\s+Attacks\b/i))) {
         item.stats.flatLight += (Number(m[1]) + Number(m[2])) / 2;
         continue;
       }
-      if ((m = line.match(/^(\d+)%\s+increased Cold Damage$/i))) { item.stats.coldDmg += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Fire Damage$/i))) { item.stats.fireDmg += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Lightning Damage$/i))) { item.stats.lightDmg += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Chaos Damage$/i))) { item.stats.chaosDmg += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Spell Damage$/i))) { item.stats.spellDmg += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Critical Hit Chance$/i))) { item.stats.critChance += Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)%?\s+(?:to|increased)\s+Critical Damage Bonus$/i))) { item.stats.critMulti += Number(m[1]); continue; }
-      if ((m = line.match(/^\+(\d+)\s+to Level of all Melee Skills$/i))) { item.stats.meleeSkills += Number(m[1]); continue; }
-      if ((m = line.match(/^\+(\d+)\s+to Level of all Projectile Skills$/i))) { item.stats.projSkills += Number(m[1]); continue; }
-      if ((m = line.match(/^\+(\d+)\s+to Level of all Spell Skills$/i))) { item.stats.spellSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Cold Damage\b/i))) { item.stats.coldDmg += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Fire Damage\b/i))) { item.stats.fireDmg += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Lightning Damage\b/i))) { item.stats.lightDmg += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Chaos Damage\b/i))) { item.stats.chaosDmg += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Spell Damage\b/i))) { item.stats.spellDmg += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Critical Hit Chance for Spells\b/i))) { item.stats.spellCrit += Number(m[1]); continue; }
+      if ((m = line.match(/^(\d+)%\s+increased Critical Hit Chance\b/i))) { item.stats.critChance += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+(?:\.\d+)?)%\s+to Critical Hit Chance\b/i))) { item.stats.localCrit += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)%\s+to Critical Damage Bonus\b/i))) { item.stats.localCritMulti += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)%?\s+(?:to|increased)\s+Critical Damage Bonus\b/i))) { item.stats.critMulti += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Melee Skills\b/i))) { item.stats.meleeSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Projectile Skills\b/i))) { item.stats.projSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Spell Skills\b/i))) { item.stats.spellSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Minion Skills\b/i))) { item.stats.minionSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Attack Skills\b/i))) { item.stats.attackSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Cold Spell Skills\b/i))) { item.stats.coldSpellSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Fire Spell Skills\b/i))) { item.stats.fireSpellSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Lightning Spell Skills\b/i))) { item.stats.lightSpellSkills += Number(m[1]); continue; }
+      if ((m = line.match(/^\+(\d+)\s+to Level of all Chaos Spell Skills\b/i))) { item.stats.chaosSpellSkills += Number(m[1]); continue; }
       if ((m = line.match(/^([+-]?\d+)\s+to all Attributes$/i))) {
         const v = Number(m[1]);
         item.stats.allAttr += v;

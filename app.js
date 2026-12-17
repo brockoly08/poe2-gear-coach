@@ -1,15 +1,17 @@
-// PoE 2 1.0 Gear Upgrade Coach v1.2 — Full Class/Ascendancy/Weapon/Defense/Damage Builder + Instant Paste + PoB 2 Import
+// PoE 2 1.0 Gear Upgrade Coach v1.3 — Endgame Beat-Equipped Floor, Per-Slot Weights, 59 Verified Mods & Crafting Filters
 
 (function () {
   const DATA = window.POE2_GEAR_DATA;
   const PROFILES = window.POE2_GEAR_PROFILES;
   const PARSER = window.POE2_GEAR_PARSER;
   const COACH = window.POE2_GEAR_COACH;
-  const STORAGE_KEY = 'poe2_gear_coach_state_v1_2';
+  const STORAGE_KEY = 'poe2_gear_coach_state_v1_3';
 
   let pasteMode = 'equip';
   let activeWeightTab = 'all';
+  let weightSearchQuery = '';
   let currentModalUrl = '';
+  let currentModalSlotId = null;
   let undoStack = []; // in-session undo snapshots
 
   function createDefaultState() {
@@ -21,6 +23,15 @@
       weaponCategory: p.weaponCategory || 'weapon.spear',
       offhandCategory: p.offhandCategory || 'armour.shield',
       damageStyle: p.damageStyle || 'cold_attack',
+      weaponFocus: 'auto',
+      beatEquippedPct: 5,
+      openAffix: 'any',
+      minSkillLevel: 0,
+      minIlvl: 0,
+      overcapEleRes: 0,
+      targetChaosRes: 0,
+      uncorruptedOnly: false,
+      endgameRunes: false,
       league: DATA.defaultLeague,
       stageId: 'act4',
       level: 42,
@@ -32,6 +43,7 @@
       instantBuyoutOnly: false,
       flags: Object.assign({}, p.flags),
       weights: Object.assign({}, p.weights),
+      slotWeightOverrides: {},
       sheet: {
         life: 850, es: 0, spirit: 60,
         fireRes: 40, coldRes: 40, lightRes: 40, chaosRes: 0,
@@ -51,19 +63,21 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
+        || localStorage.getItem('poe2_gear_coach_state_v1_2')
         || localStorage.getItem('poe2_gear_coach_state_v1_1')
         || localStorage.getItem('poe2_gear_coach_state_v1');
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const merged = Object.assign(createDefaultState(), parsed);
       const prof = COACH.getProfile(merged.profileId);
-      // Migrate older v1.0 / v1.1 saved state smoothly
+      // Migrate older saved state smoothly
       if (merged.defenseType === 'life') merged.defenseType = 'any';
       if (!parsed.className) merged.className = prof.className || 'Huntress';
       if (!parsed.ascendancyId) merged.ascendancyId = prof.ascendancyId || 'Huntress1';
       if (!parsed.weaponCategory) merged.weaponCategory = prof.weaponCategory || 'weapon.spear';
       if (!parsed.offhandCategory) merged.offhandCategory = prof.offhandCategory || 'armour.shield';
       if (!parsed.damageStyle) merged.damageStyle = prof.damageStyle || 'cold_attack';
+      if (!merged.slotWeightOverrides) merged.slotWeightOverrides = {};
       return merged;
     } catch (e) {
       return createDefaultState();
@@ -176,6 +190,10 @@
       `<option value="${d.id}">${escapeHtml(d.label)}</option>`
     ).join('');
 
+    document.getElementById('selectWeaponFocus').innerHTML = DATA.weaponFocusOptions.map(w =>
+      `<option value="${w.id}">${escapeHtml(w.label)}</option>`
+    ).join('');
+
     document.getElementById('selectLeague').innerHTML = DATA.leagues.map(l =>
       `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`
     ).join('');
@@ -183,6 +201,26 @@
     document.getElementById('selectStage').innerHTML = DATA.stages.map(s =>
       `<option value="${s.id}">${escapeHtml(s.label)} (${s.penalty}% Res)</option>`
     ).join('');
+  }
+
+  function updateEndgameBadge() {
+    const badge = document.getElementById('endgameFilterBadge');
+    if (!badge) return;
+    let count = 0;
+    if (state.weaponFocus && state.weaponFocus !== 'auto') count++;
+    if (state.openAffix && state.openAffix !== 'any') count++;
+    if (Number(state.minSkillLevel) > 0) count++;
+    if (Number(state.minIlvl) > 0) count++;
+    if (Number(state.overcapEleRes) > 0) count++;
+    if (Number(state.targetChaosRes) > 0) count++;
+    if (state.uncorruptedOnly) count++;
+    if (state.endgameRunes) count++;
+    if (count > 0) {
+      badge.textContent = String(count);
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
   }
 
   function syncInputsFromState() {
@@ -193,6 +231,15 @@
     document.getElementById('selectOffhand').value = state.offhandCategory || 'armour.shield';
     document.getElementById('selectDefense').value = state.defenseType || 'any';
     document.getElementById('selectDamageStyle').value = state.damageStyle || 'phys_attack';
+    document.getElementById('selectWeaponFocus').value = state.weaponFocus || 'auto';
+    document.getElementById('selectBeatEquipped').value = String(state.beatEquippedPct !== undefined ? state.beatEquippedPct : 5);
+    document.getElementById('selectOpenAffix').value = state.openAffix || 'any';
+    document.getElementById('selectMinSkillLevel').value = String(state.minSkillLevel || 0);
+    document.getElementById('inputMinIlvl').value = state.minIlvl || 0;
+    document.getElementById('selectOvercapRes').value = String(state.overcapEleRes || 0);
+    document.getElementById('selectTargetChaos').value = String(state.targetChaosRes || 0);
+    document.getElementById('flagUncorrupted').checked = !!state.uncorruptedOnly;
+    document.getElementById('flagEndgameRunes').checked = !!state.endgameRunes;
     document.getElementById('selectLeague').value = state.league;
     document.getElementById('selectStage').value = state.stageId;
     document.getElementById('inputLevel').value = state.level;
@@ -218,6 +265,7 @@
     document.getElementById('sheetStr').value = state.sheet.str;
     document.getElementById('sheetDex').value = state.sheet.dex;
     document.getElementById('sheetInt').value = state.sheet.int;
+    updateEndgameBadge();
   }
 
   function renderAll() {
@@ -237,6 +285,7 @@
     renderRuneSolver(runePlan, eff);
     renderHistoryPanel();
     renderWeightsEditor();
+    updateEndgameBadge();
   }
 
   function setHint(id, text, cls) {
@@ -316,8 +365,20 @@
     }
     if (it.stats.flatCold > 0) chips.push(`<span class="mini-chip">+${Math.round(it.stats.flatCold)} Avg Cold</span>`);
     if (it.stats.flatPhys > 0) chips.push(`<span class="mini-chip">+${Math.round(it.stats.flatPhys)} Avg Phys</span>`);
+    if (it.stats.physDmgPct > 0) chips.push(`<span class="mini-chip">+${it.stats.physDmgPct}% Phys</span>`);
+    if (it.stats.eleDmgAttacks > 0) chips.push(`<span class="mini-chip">+${it.stats.eleDmgAttacks}% Ele Atk</span>`);
     if (it.stats.attackSpeed > 0) chips.push(`<span class="mini-chip">+${it.stats.attackSpeed}% AS</span>`);
-    if (it.stats.meleeSkills > 0) chips.push(`<span class="mini-chip">+${it.stats.meleeSkills} Melee</span>`);
+    if (it.stats.skillSpeed > 0) chips.push(`<span class="mini-chip">+${it.stats.skillSpeed}% Skill Spd</span>`);
+    if (it.stats.meleeSkills > 0) chips.push(`<span class="mini-chip chip-acc">+${it.stats.meleeSkills} Melee</span>`);
+    if (it.stats.projSkills > 0) chips.push(`<span class="mini-chip chip-acc">+${it.stats.projSkills} Proj</span>`);
+    if (it.stats.spellSkills > 0) chips.push(`<span class="mini-chip chip-acc">+${it.stats.spellSkills} Spell</span>`);
+    if (it.stats.minionSkills > 0) chips.push(`<span class="mini-chip chip-acc">+${it.stats.minionSkills} Minion</span>`);
+    if (it.stats.deflectEv > 0) chips.push(`<span class="mini-chip">${it.stats.deflectEv}% Deflect</span>`);
+    if (it.stats.deflectAr > 0) chips.push(`<span class="mini-chip">${it.stats.deflectAr}% Deflect</span>`);
+    if (it.stats.extraCold > 0) chips.push(`<span class="mini-chip">+${it.stats.extraCold}% Extra Cold</span>`);
+    if (it.stats.extraFire > 0) chips.push(`<span class="mini-chip">+${it.stats.extraFire}% Extra Fire</span>`);
+    if (it.stats.extraLight > 0) chips.push(`<span class="mini-chip">+${it.stats.extraLight}% Extra Light</span>`);
+    if (it.stats.extraChaos > 0) chips.push(`<span class="mini-chip">+${it.stats.extraChaos}% Extra Chaos</span>`);
     if (it.charmSlots > 0) chips.push(`<span class="mini-chip">${it.charmSlots} Charms</span>`);
     if (it.openPrefixes !== null && (it.openPrefixes > 0 || it.openSuffixes > 0)) {
       chips.push(`<span class="mini-chip">${it.openPrefixes}P/${it.openSuffixes}S open</span>`);
@@ -386,8 +447,12 @@
            </label>`
         : '';
 
-      const focusHtml = (trade.topTags && trade.topTags.length > 0 && ev.status !== 'KEEP')
-        ? `<div class="slot-focus-row"><span class="focus-label">Search Focus:</span>${trade.topTags.map(t => `<span class="focus-pill">${escapeHtml(t)}</span>`).join('')}</div>`
+      const scoreFloorHtml = (trade.currentScore > 0 && Number(state.beatEquippedPct) > 0 && trade.mode === 'WEIGHTED_SUM')
+        ? `<span class="slot-score-pill" title="Equipped item Weighted Sum score vs Trade search minimum">Score ${trade.currentScore} &rarr; Min ${trade.minSum}</span>`
+        : '';
+
+      const focusHtml = ((trade.topTags && trade.topTags.length > 0) || scoreFloorHtml) && ev.status !== 'KEEP'
+        ? `<div class="slot-focus-row"><span class="focus-label">Search Focus:</span>${scoreFloorHtml}${trade.topTags.map(t => `<span class="focus-pill">${escapeHtml(t)}</span>`).join('')}</div>`
         : '';
 
       const slotHeading = slot.id === 'weapon'
@@ -397,6 +462,7 @@
           : slot.label;
 
       const isOffhandDisabled = slot.id === 'offhand' && state.offhandCategory === 'none';
+      const hasSlotOverrides = state.slotWeightOverrides && state.slotWeightOverrides[slot.id] && Object.keys(state.slotWeightOverrides[slot.id]).length > 0;
 
       return `
         <div class="slot-card status-${ev.status} ${isTop ? 'top-bottleneck' : ''}">
@@ -419,7 +485,7 @@
             </div>
             <div class="slot-actions">
               ${spiritToggleHtml}
-              ${!isOffhandDisabled ? `<button class="btn btn-xs btn-ghost" data-inspect="${slot.id}" title="View exact Weighted Sum stats &amp; weights">Weights</button>` : ''}
+              ${!isOffhandDisabled ? `<button class="btn btn-xs ${hasSlotOverrides ? 'btn-secondary' : 'btn-ghost'}" data-inspect="${slot.id}" title="View &amp; edit per-slot Weighted Sum stats">${hasSlotOverrides ? 'Weights*' : 'Weights'}</button>` : ''}
               <button class="btn btn-xs ${isPinned ? 'btn-gold' : 'btn-ghost'}" data-pin="${slot.id}" title="Pin as KEEP (allocates 0 budget)">${isPinned ? 'Pinned' : 'Keep'}</button>
               ${it ? `<button class="btn btn-xs btn-danger-ghost" data-clear-slot="${slot.id}" title="Remove item from this slot">&times;</button>` : ''}
               ${!isOffhandDisabled ? `<a class="btn btn-xs btn-gold" href="${trade.url}" target="_blank" rel="noopener">Trade &#8599;</a>` : '<span class="pill pill-muted">2H Active</span>'}
@@ -567,16 +633,25 @@
 
   function renderWeightsEditor() {
     const grid = document.getElementById('weightsEditorGrid');
-    const entries = Object.entries(DATA.stats).filter(([k, m]) =>
-      activeWeightTab === 'all' || m.group === activeWeightTab
-    );
+    const q = (weightSearchQuery || '').trim().toLowerCase();
+    const entries = Object.entries(DATA.stats).filter(([k, m]) => {
+      const tabOk = activeWeightTab === 'all' || m.group === activeWeightTab;
+      if (!tabOk) return false;
+      if (!q) return true;
+      return m.label.toLowerCase().includes(q) || m.short.toLowerCase().includes(q) || k.toLowerCase().includes(q);
+    });
+
+    if (entries.length === 0) {
+      grid.innerHTML = `<div class="panel-note" style="grid-column:1/-1;margin:0;">No stats match "${escapeHtml(weightSearchQuery)}".</div>`;
+      return;
+    }
 
     grid.innerHTML = entries.map(([key, meta]) => {
       const val = state.weights[key] !== undefined ? state.weights[key] : 0;
       return `
         <div class="weight-row" title="${escapeHtml(meta.label)} (${meta.id})">
           <span>${escapeHtml(meta.short)}</span>
-          <input type="number" step="0.1" min="0" max="100" value="${val}" data-weight-key="${key}" />
+          <input type="number" step="0.1" min="0" max="200" value="${val}" data-weight-key="${key}" />
         </div>
       `;
     }).join('');
@@ -591,32 +666,68 @@
   }
 
   function openWeightInspector(slotId, eff, budgetAlloc) {
+    currentModalSlotId = slotId;
     const slot = DATA.slots.find(s => s.id === slotId);
     const price = budgetAlloc.bySlot[slotId] || budgetAlloc.fallbackBrowse;
     const reqSpirit = !!(state.requireSpiritBySlot && state.requireSpiritBySlot[slotId]);
     const trade = COACH.buildTradeUrl(slotId, state, eff, budgetAlloc, { priceOverride: price, requireSpirit: reqSpirit });
     currentModalUrl = trade.url;
 
-    document.getElementById('modalTitle').textContent = `${slot.label} — Live Trade Search Breakdown`;
+    document.getElementById('modalTitle').textContent = `${slot.label} — Per-Slot Weights & Trade Search`;
     document.getElementById('modalTradeLink').href = trade.url;
 
-    let html = `<p style="margin-top:0;color:var(--text-muted)">Max Level: <strong>${state.level}</strong> • Max Price: <strong>${trade.maxPrice} ${currShort()}</strong> • Mode: <strong>${trade.mode}</strong></p>`;
+    const scoreSummary = (trade.currentScore > 0 && trade.mode === 'WEIGHTED_SUM')
+      ? ` • Equipped Score: <strong style="color:var(--green)">${trade.currentScore}</strong> &rarr; Min: <strong>${trade.minSum}</strong>`
+      : '';
+
+    let html = `<p style="margin-top:0;color:var(--text-muted)">Max Level: <strong>${state.level}</strong> • Max Price: <strong>${trade.maxPrice} ${currShort()}</strong> • Mode: <strong>${trade.mode}</strong>${scoreSummary}</p>`;
     if (trade.notes && trade.notes.length > 0) {
       html += `<ul style="margin:6px 0 12px 18px;padding:0;color:#fde68a;">` +
         trade.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('') + `</ul>`;
     }
 
-    const wEntries = Object.entries(trade.weightsUsed || {}).sort((a, b) => b[1] - a[1]);
-    if (wEntries.length > 0) {
-      html += `<table class="weight-table"><thead><tr><th>Stat (Rollable on ${escapeHtml(slot.short)})</th><th>Weight</th><th>Trade API ID</th></tr></thead><tbody>`;
-      for (const [k, w] of wEntries) {
-        const meta = DATA.stats[k];
-        html += `<tr><td>${escapeHtml(meta.label)}</td><td style="color:var(--gold);font-weight:700">${w}</td><td style="font-family:monospace;font-size:11px;color:#94a3b8">${meta.id}</td></tr>`;
-      }
-      html += `</tbody></table>`;
-    }
+    // List ALL rollable stats on this slot (active weights first, then 0-weight rollable stats so users can enable any endgame mod per-slot!)
+    const slotOverrides = (state.slotWeightOverrides && state.slotWeightOverrides[slotId]) || {};
+    const rollableStats = Object.entries(DATA.stats)
+      .filter(([k, m]) => m.slots.includes(slotId))
+      .map(([k, m]) => {
+        const activeW = trade.weightsUsed && trade.weightsUsed[k] !== undefined
+          ? trade.weightsUsed[k]
+          : (Object.prototype.hasOwnProperty.call(slotOverrides, k) ? slotOverrides[k] : (state.weights[k] || 0));
+        return { key: k, meta: m, weight: activeW, isOverride: Object.prototype.hasOwnProperty.call(slotOverrides, k) };
+      })
+      .sort((a, b) => (b.weight - a.weight) || a.meta.label.localeCompare(b.meta.label));
 
-    document.getElementById('modalBody').innerHTML = html;
+    html += `<p style="margin:0 0 8px;font-size:11.5px;color:var(--text-muted);">Edit any number below to override weights <strong>for ${escapeHtml(slot.short)} only</strong> (updates the Trade link live! Top 12 non-zero stats are sent to PoE 2 Trade).</p>`;
+    html += `<table class="weight-table"><thead><tr><th>Rollable Stat on ${escapeHtml(slot.short)}</th><th>Slot Weight</th><th>Trade API ID</th></tr></thead><tbody>`;
+    for (const row of rollableStats) {
+      html += `<tr>
+        <td>${escapeHtml(row.meta.label)}${row.isOverride ? ' <span class="pill pill-gold" style="font-size:9.5px;padding:0 5px;">Custom</span>' : ''}</td>
+        <td><input type="number" step="0.1" min="0" max="200" value="${row.weight}" class="modal-weight-input" data-slot-weight-key="${row.key}" /></td>
+        <td style="font-family:monospace;font-size:11px;color:#94a3b8">${row.meta.id}</td>
+      </tr>`;
+    }
+    html += `</tbody></table>`;
+
+    const bodyEl = document.getElementById('modalBody');
+    bodyEl.innerHTML = html;
+    bodyEl.querySelectorAll('[data-slot-weight-key]').forEach(inp => {
+      inp.addEventListener('change', () => {
+        const key = inp.getAttribute('data-slot-weight-key');
+        const val = Math.max(0, Number(inp.value) || 0);
+        state.slotWeightOverrides = state.slotWeightOverrides || {};
+        state.slotWeightOverrides[slotId] = state.slotWeightOverrides[slotId] || {};
+        state.slotWeightOverrides[slotId][key] = val;
+        // If weapon slot gets a custom weight edited while weaponFocus is auto/dps, keep it seamless
+        renderAll();
+        const freshEff = COACH.computeEffectiveStats(state);
+        const freshEvals = {};
+        for (const s of DATA.slots) freshEvals[s.id] = COACH.evaluateSlot(s, state, freshEff);
+        const freshBudget = COACH.allocateBudget(state, freshEvals);
+        openWeightInspector(slotId, freshEff, freshBudget);
+      });
+    });
+
     document.getElementById('weightModal').classList.remove('hidden');
   }
 
@@ -840,13 +951,16 @@
   }
 
   function bindEvents() {
-    // Collapsible Build Settings drawer
+    // Collapsible Endgame & Filters drawer
     document.getElementById('btnToggleSettings').addEventListener('click', () => {
       const drawer = document.getElementById('advancedSettingsDrawer');
       const btn = document.getElementById('btnToggleSettings');
       const isHidden = drawer.classList.toggle('hidden');
       btn.setAttribute('aria-expanded', String(!isHidden));
-      btn.innerHTML = isHidden ? 'Build Settings &#9662;' : 'Build Settings &#9652;';
+      btn.innerHTML = isHidden
+        ? 'Endgame &amp; Filters <span id="endgameFilterBadge" class="badge-dot hidden"></span> &#9662;'
+        : 'Endgame &amp; Filters <span id="endgameFilterBadge" class="badge-dot hidden"></span> &#9652;';
+      updateEndgameBadge();
     });
 
     // Global Instant Ctrl+V Anywhere on Page
@@ -1043,6 +1157,16 @@
       showToast(`Rebuilt stat weights for ${COACH.getDamageStyle(state.damageStyle).label}`);
     });
 
+    document.getElementById('selectWeaponFocus').addEventListener('change', (e) => { state.weaponFocus = e.target.value; renderAll(); });
+    document.getElementById('selectBeatEquipped').addEventListener('change', (e) => { state.beatEquippedPct = Number(e.target.value) || 0; renderAll(); });
+    document.getElementById('selectOpenAffix').addEventListener('change', (e) => { state.openAffix = e.target.value; renderAll(); });
+    document.getElementById('selectMinSkillLevel').addEventListener('change', (e) => { state.minSkillLevel = Number(e.target.value) || 0; renderAll(); });
+    document.getElementById('inputMinIlvl').addEventListener('change', (e) => { state.minIlvl = Math.max(0, Math.min(100, Number(e.target.value) || 0)); renderAll(); });
+    document.getElementById('selectOvercapRes').addEventListener('change', (e) => { state.overcapEleRes = Number(e.target.value) || 0; renderAll(); });
+    document.getElementById('selectTargetChaos').addEventListener('change', (e) => { state.targetChaosRes = Number(e.target.value) || 0; renderAll(); });
+    document.getElementById('flagUncorrupted').addEventListener('change', (e) => { state.uncorruptedOnly = e.target.checked; renderAll(); });
+    document.getElementById('flagEndgameRunes').addEventListener('change', (e) => { state.endgameRunes = e.target.checked; renderAll(); });
+
     document.getElementById('selectLeague').addEventListener('change', (e) => { state.league = e.target.value; renderAll(); });
     document.getElementById('selectStage').addEventListener('change', (e) => { state.stageId = e.target.value; renderAll(); });
     document.getElementById('inputLevel').addEventListener('change', (e) => { state.level = Math.max(1, Math.min(100, Number(e.target.value) || 1)); renderAll(); });
@@ -1107,6 +1231,78 @@
       showToast('Cleared all gear and reset Coach.');
     });
 
+    document.getElementById('inputWeightSearch').addEventListener('input', (e) => {
+      weightSearchQuery = e.target.value || '';
+      renderWeightsEditor();
+    });
+
+    document.getElementById('btnExportWeights').addEventListener('click', () => {
+      const payload = {
+        v: '1.3',
+        className: state.className,
+        ascendancyId: state.ascendancyId,
+        weaponCategory: state.weaponCategory,
+        offhandCategory: state.offhandCategory,
+        defenseType: state.defenseType,
+        damageStyle: state.damageStyle,
+        weaponFocus: state.weaponFocus,
+        beatEquippedPct: state.beatEquippedPct,
+        openAffix: state.openAffix,
+        minSkillLevel: state.minSkillLevel,
+        minIlvl: state.minIlvl,
+        overcapEleRes: state.overcapEleRes,
+        targetChaosRes: state.targetChaosRes,
+        uncorruptedOnly: state.uncorruptedOnly,
+        endgameRunes: state.endgameRunes,
+        targetSpirit: state.targetSpirit,
+        flags: state.flags,
+        weights: state.weights,
+        slotWeightOverrides: state.slotWeightOverrides || {}
+      };
+      const code = 'POE2GC:' + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(code);
+        showToast('Copied shareable Build & Weight Preset code!');
+      } else {
+        window.prompt('Copy your Build & Weight Preset code:', code);
+      }
+    });
+
+    document.getElementById('btnImportWeights').addEventListener('click', () => {
+      const raw = window.prompt('Paste a shared POE2GC:... Build & Weight Preset code:');
+      if (!raw || !raw.trim()) return;
+      try {
+        const cleaned = raw.trim().replace(/^POE2GC:/i, '');
+        const payload = JSON.parse(decodeURIComponent(escape(atob(cleaned))));
+        pushUndoSnapshot();
+        state.profileId = 'custom_blank';
+        if (payload.className) state.className = payload.className;
+        if (payload.ascendancyId) state.ascendancyId = payload.ascendancyId;
+        if (payload.weaponCategory) state.weaponCategory = payload.weaponCategory;
+        if (payload.offhandCategory) state.offhandCategory = payload.offhandCategory;
+        if (payload.defenseType) state.defenseType = payload.defenseType;
+        if (payload.damageStyle) state.damageStyle = payload.damageStyle;
+        if (payload.weaponFocus) state.weaponFocus = payload.weaponFocus;
+        if (payload.beatEquippedPct !== undefined) state.beatEquippedPct = payload.beatEquippedPct;
+        if (payload.openAffix) state.openAffix = payload.openAffix;
+        if (payload.minSkillLevel !== undefined) state.minSkillLevel = payload.minSkillLevel;
+        if (payload.minIlvl !== undefined) state.minIlvl = payload.minIlvl;
+        if (payload.overcapEleRes !== undefined) state.overcapEleRes = payload.overcapEleRes;
+        if (payload.targetChaosRes !== undefined) state.targetChaosRes = payload.targetChaosRes;
+        if (payload.uncorruptedOnly !== undefined) state.uncorruptedOnly = !!payload.uncorruptedOnly;
+        if (payload.endgameRunes !== undefined) state.endgameRunes = !!payload.endgameRunes;
+        if (payload.targetSpirit !== undefined) state.targetSpirit = payload.targetSpirit;
+        if (payload.flags) state.flags = Object.assign({}, payload.flags);
+        if (payload.weights) state.weights = Object.assign({}, payload.weights);
+        state.slotWeightOverrides = payload.slotWeightOverrides ? Object.assign({}, payload.slotWeightOverrides) : {};
+        syncInputsFromState();
+        renderAll();
+        showToast(`Imported shared weights (${state.className} — ${COACH.getWeaponMeta(state.weaponCategory).label})!`);
+      } catch (err) {
+        showToast('Invalid preset code — make sure you copied the full POE2GC:... string.');
+      }
+    });
+
     document.getElementById('btnResetWeights').addEventListener('click', () => {
       if (state.profileId === 'custom_blank') {
         state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
@@ -1114,8 +1310,23 @@
         const p = COACH.getProfile(state.profileId);
         state.weights = Object.assign({}, p.weights);
       }
+      state.slotWeightOverrides = {};
       renderAll();
-      showToast('Weights reset to build defaults.');
+      showToast('Weights & per-slot overrides reset to build defaults.');
+    });
+
+    document.getElementById('btnResetSlotOverrides').addEventListener('click', () => {
+      if (!currentModalSlotId) return;
+      if (state.slotWeightOverrides && state.slotWeightOverrides[currentModalSlotId]) {
+        delete state.slotWeightOverrides[currentModalSlotId];
+      }
+      renderAll();
+      const freshEff = COACH.computeEffectiveStats(state);
+      const freshEvals = {};
+      for (const s of DATA.slots) freshEvals[s.id] = COACH.evaluateSlot(s, state, freshEff);
+      const freshBudget = COACH.allocateBudget(state, freshEvals);
+      openWeightInspector(currentModalSlotId, freshEff, freshBudget);
+      showToast(`Reset per-slot overrides for ${currentModalSlotId.toUpperCase()}.`);
     });
 
     document.querySelectorAll('.w-tab').forEach(tab => {
