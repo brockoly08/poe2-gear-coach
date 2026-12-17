@@ -30,7 +30,7 @@
     <div class="topbar-left">
       <div class="brand-badge">PoE 2 • 1.0</div>
       <div>
-        <h1>Gear Upgrade Coach <span class="ver-tag">v1.1</span></h1>
+        <h1>Gear Upgrade Coach <span class="ver-tag">v1.2</span></h1>
         <p class="subtitle">Instant Ctrl+V gear paste or PoB 2 import • Auto-split budget • Live Weighted Trade links • Free Rune cap solver</p>
       </div>
     </div>
@@ -79,21 +79,39 @@
         </div>
       </div>
 
+      <!-- BUILD IDENTITY ROW: ALWAYS VISIBLE (Class, Ascendancy, Weapon, Off-Hand, Defense, Damage) -->
+      <div class="build-identity-row">
+        <div class="field">
+          <label for="selectClass">Class</label>
+          <select id="selectClass"></select>
+        </div>
+        <div class="field">
+          <label for="selectAscendancy">Ascendancy</label>
+          <select id="selectAscendancy"></select>
+        </div>
+        <div class="field">
+          <label for="selectWeapon">Main Weapon</label>
+          <select id="selectWeapon"></select>
+        </div>
+        <div class="field">
+          <label for="selectOffhand">Off-Hand</label>
+          <select id="selectOffhand"></select>
+        </div>
+        <div class="field">
+          <label for="selectDefense">Defense Base</label>
+          <select id="selectDefense"></select>
+        </div>
+        <div class="field">
+          <label for="selectDamageStyle">Damage Style</label>
+          <select id="selectDamageStyle"></select>
+        </div>
+      </div>
+
       <!-- COLLAPSIBLE ADVANCED BUILD SETTINGS -->
       <div id="advancedSettingsDrawer" class="setup-flags-row hidden">
         <div class="flag-group">
           <span class="flag-label">League:</span>
           <select id="selectLeague" class="compact-select"></select>
-        </div>
-        <div class="flag-group">
-          <span class="flag-label">Defense:</span>
-          <select id="selectDefense" class="compact-select">
-            <option value="evasion">Evasion</option>
-            <option value="armour">Armour</option>
-            <option value="es">Energy Shield</option>
-            <option value="ev_es">Evasion / ES</option>
-            <option value="life">Pure Life</option>
-          </select>
         </div>
         <div class="flag-group">
           <span class="flag-label">Target Spirit:</span>
@@ -377,7 +395,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <footer class="footer">
-    <span>PoE 2 1.0 Gear Upgrade Coach v1.1 — 100% Free, Open-Source &amp; Client-Side (No Backend, Local Auto-Save).</span>
+    <span>PoE 2 1.0 Gear Upgrade Coach v1.2 — 100% Free, Open-Source &amp; Client-Side (No Backend, Local Auto-Save).</span>
     <span>Sister tool to <a href="https://brockoly08.github.io/poe2-build-forge/" target="_blank" rel="noopener">PoE 2 1.0 Build Forge</a> • Not affiliated with Grinding Gear Games.</span>
   </footer>
 

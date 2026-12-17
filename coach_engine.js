@@ -25,11 +25,50 @@ window.POE2_GEAR_COACH = (function () {
     return Math.round(480 * mult);
   }
 
+  function getWeaponMeta(wepId) {
+    return DATA.weaponOptions.find(w => w.id === wepId) || DATA.weaponOptions[0];
+  }
+
+  function getDamageStyle(styleId) {
+    return DATA.damageStyleOptions.find(d => d.id === styleId) || DATA.damageStyleOptions[0];
+  }
+
+  // Synthesize smart default weights whenever user picks Class / Ascendancy / Weapon / Defense / Damage Style
+  function buildCustomWeights(defenseType, damageStyleId, flags) {
+    const dmg = getDamageStyle(damageStyleId);
+    const f = flags || {};
+    const w = {
+      life: f.ci ? 0.1 : (defenseType === 'es' ? 1.0 : 1.5),
+      fireRes: 2.2, coldRes: 2.2, lightRes: 2.2, allEleRes: 6.0, chaosRes: 2.3,
+      moveSpeed: 3.0, spirit: 2.4
+    };
+    if (['es', 'ev_es', 'ar_es'].includes(defenseType) || f.ci) {
+      w.esLocal = f.ci ? 2.2 : 1.6;
+      w.esGlobal = f.ci ? 2.4 : 1.6;
+      if (f.ci) w.chaosRes = 0;
+    }
+    Object.assign(w, dmg.weights || {});
+    if (f.lycosidae) w.accuracy = Math.max(w.accuracy || 0, 0.38);
+    return w;
+  }
+
+  function getCurrentArmorDefense(it, defenseType) {
+    if (!it) return 0;
+    if (defenseType === 'armour') return it.armour || 0;
+    if (defenseType === 'es') return it.es || 0;
+    if (defenseType === 'evasion') return it.evasion || 0;
+    if (defenseType === 'ar_ev') return (it.armour || 0) + (it.evasion || 0);
+    if (defenseType === 'ev_es') return (it.evasion || 0) + (it.es || 0) * 2;
+    if (defenseType === 'ar_es') return (it.armour || 0) + (it.es || 0) * 2;
+    // 'any' / 'life': accept whichever defense is highest
+    return Math.max(it.armour || 0, it.evasion || 0, (it.es || 0) * 2);
+  }
+
   function expectedDefenseForSlot(slotId, level, defenseType) {
     if (!['helmet', 'chest', 'gloves', 'boots'].includes(slotId)) return 0;
     const baseByLvl = level <= 25 ? 85 : level <= 38 ? 130 : level <= 50 ? 185 : level <= 64 ? 260 : 380;
     const slotMult = slotId === 'chest' ? 2.4 : slotId === 'helmet' ? 0.95 : 0.72;
-    const typeMult = defenseType === 'es' ? 0.42 : defenseType === 'ev_es' ? 0.75 : 1.0;
+    const typeMult = defenseType === 'es' ? 0.42 : (defenseType === 'ev_es' || defenseType === 'ar_es') ? 0.80 : 1.0;
     return Math.round(baseByLvl * slotMult * typeMult);
   }
 
@@ -70,7 +109,7 @@ window.POE2_GEAR_COACH = (function () {
       lightRes: Math.max(0, targetRes - sheet.lightRes),
       chaosRes: Math.max(0, (state.level >= 65 ? 40 : 15) - sheet.chaosRes),
       life: state.flags.ci ? 0 : Math.max(0, stage.targetLife - sheet.life),
-      es: (state.defenseType === 'es' || state.defenseType === 'ev_es' || state.flags.ci)
+      es: (['es', 'ev_es', 'ar_es'].includes(state.defenseType) || state.flags.ci)
         ? Math.max(0, stage.targetEs - sheet.es)
         : 0,
       spirit: Math.max(0, state.targetSpirit - sheet.spirit),
@@ -196,6 +235,16 @@ window.POE2_GEAR_COACH = (function () {
     let severity = 0;
     let status = 'UPGRADE'; // KEEP | OPTIONAL | UPGRADE | PRIORITY
 
+    if (slot.id === 'offhand' && state.offhandCategory === 'none') {
+      return {
+        slotId: slot.id,
+        severity: 0,
+        status: 'KEEP',
+        reasons: ['Using a Two-Handed Weapon (no Off-Hand slot needed — 0 budget allocated).'],
+        modComboMultiplier: 1.0
+      };
+    }
+
     if (pinned) {
       return {
         slotId: slot.id,
@@ -238,11 +287,13 @@ window.POE2_GEAR_COACH = (function () {
     let modComboMultiplier = 1.0;
 
     if (slot.id === 'weapon') {
-      const profile = getProfile(state.profileId);
-      const wepCat = DATA.weaponTradeCategories[it.itemClass] || profile.weaponCategory || 'weapon';
-      if (profile.weaponSort === 'dps' || profile.weaponSort === 'pdps') {
+      const wepCat = state.weaponCategory || DATA.weaponTradeCategories[it.itemClass] || 'weapon.onesword';
+      const wepMeta = getWeaponMeta(wepCat);
+      const dmgMeta = getDamageStyle(state.damageStyle);
+      const sortMode = wepMeta.isCaster ? 'weighted' : (dmgMeta.sort === 'pdps' ? 'pdps' : wepMeta.sort);
+      if (sortMode === 'dps' || sortMode === 'pdps') {
         const expected = expectedWeaponDpsForLevel(state.level, wepCat);
-        const cur = profile.weaponSort === 'pdps' ? (it.physDps || it.totalDps) : it.totalDps;
+        const cur = sortMode === 'pdps' ? (it.physDps || it.totalDps) : it.totalDps;
         const ratio = expected > 0 ? cur / expected : 1;
         if (ratio < 0.6) {
           severity += 75;
@@ -259,7 +310,6 @@ window.POE2_GEAR_COACH = (function () {
           reasons.push(`Weapon is ${levelGap} levels behind your character.`);
         }
       } else {
-        // Spellcaster weapon
         const casterScore = (it.stats.spellDmg || 0) * 0.6 + (it.stats.castSpeed || 0) * 2 + (it.stats.spellSkills || 0) * 35 + (it.stats.spirit || 0);
         if (casterScore < 45) {
           severity += 60;
@@ -307,8 +357,8 @@ window.POE2_GEAR_COACH = (function () {
           reasons.push(`Need +${eff.gaps.spirit} Spirit for your Spirit buffs (Chest can roll +30-50 Spirit!).`);
         }
         const expDef = expectedDefenseForSlot('chest', state.level, state.defenseType);
-        const curDef = state.defenseType === 'es' ? it.es : state.defenseType === 'armour' ? it.armour : it.evasion;
-        if (curDef < expDef * 0.72) {
+        const curDef = getCurrentArmorDefense(it, state.defenseType);
+        if (state.defenseType !== 'any' && curDef < expDef * 0.72) {
           severity += 28;
           reasons.push(`Chest base defense (${curDef}) is low for Lv ${state.level} (target ${expDef}+${state.flags.beastialSkin ? ' — doubled by Beastial Skin!' : ''}).`);
         }
@@ -371,9 +421,9 @@ window.POE2_GEAR_COACH = (function () {
       }
 
       // Armor base defense check (non-chest)
-      if (['helmet', 'gloves', 'boots'].includes(slot.id)) {
+      if (['helmet', 'gloves', 'boots'].includes(slot.id) && state.defenseType !== 'any') {
         const expDef = expectedDefenseForSlot(slot.id, state.level, state.defenseType);
-        const curDef = state.defenseType === 'es' ? it.es : state.defenseType === 'armour' ? it.armour : it.evasion;
+        const curDef = getCurrentArmorDefense(it, state.defenseType);
         if (curDef < expDef * 0.45) {
           severity += 14;
           reasons.push(`Very low base defense (${curDef}) for Lv ${state.level}.`);
@@ -623,46 +673,79 @@ window.POE2_GEAR_COACH = (function () {
       sort: {}
     };
 
-    // Weapon specific search
+    // Weapon specific search — STRICTLY respects user's chosen Weapon Type!
     if (slotId === 'weapon') {
-      const wepCat = (oldItem && DATA.weaponTradeCategories[oldItem.itemClass]) || profile.weaponCategory || 'weapon';
+      const wepCat = state.weaponCategory || (oldItem && DATA.weaponTradeCategories[oldItem.itemClass]) || profile.weaponCategory || 'weapon.onesword';
+      const wepMeta = getWeaponMeta(wepCat);
+      const dmgMeta = getDamageStyle(state.damageStyle);
+      const sortMode = wepMeta.isCaster ? 'weighted' : (dmgMeta.sort === 'pdps' ? 'pdps' : wepMeta.sort);
       queryObj.query.filters.type_filters.filters.category.option = wepCat;
-      delete queryObj.query.filters.type_filters.filters.rarity; // allow strong cheap leveling uniques or rares
+      delete queryObj.query.filters.type_filters.filters.rarity;
 
-      if (profile.weaponSort === 'dps' || profile.weaponSort === 'pdps') {
+      if (sortMode === 'dps' || sortMode === 'pdps') {
         const exp = expectedWeaponDpsForLevel(maxLvl, wepCat);
-        const cur = oldItem ? (profile.weaponSort === 'pdps' ? (oldItem.physDps || oldItem.totalDps) : oldItem.totalDps) : 0;
-        const minDps = Math.max(Math.round(cur * 1.15), Math.round(exp * 0.65));
-        const dpsKey = profile.weaponSort === 'pdps' ? 'pdps' : 'dps';
+        const cur = oldItem ? (sortMode === 'pdps' ? (oldItem.physDps || oldItem.totalDps) : oldItem.totalDps) : 0;
+        const minDps = Math.max(Math.round(cur * 1.1), Math.round(exp * 0.6));
+        const dpsKey = sortMode === 'pdps' ? 'pdps' : 'dps';
         queryObj.query.filters.equipment_filters = { filters: {} };
         queryObj.query.filters.equipment_filters.filters[dpsKey] = { min: minDps };
         queryObj.sort[dpsKey] = 'desc';
         return {
           url: `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(JSON.stringify(queryObj))}`,
-          mode: dpsKey.toUpperCase(),
+          mode: `${wepMeta.label} (${dpsKey.toUpperCase()})`,
           minDps,
           maxPrice,
           weightsUsed: {},
-          topTags: [`Sort: ${dpsKey.toUpperCase()}`, `Min ${minDps}+ DPS`],
-          notes: [`Sorted by highest ${dpsKey.toUpperCase()} (floor: ${minDps}+ DPS, max Lv ${maxLvl}, <= ${maxPrice} ${state.currency}).`]
+          topTags: [wepMeta.label, `Sort: ${dpsKey.toUpperCase()}`, `Min ${minDps}+`],
+          notes: [`Locked strictly to ${wepMeta.label} (${wepCat}), sorted by highest ${dpsKey.toUpperCase()} (floor: ${minDps}+, max Lv ${maxLvl}, <= ${maxPrice} ${state.currency}).`]
         };
       }
     }
 
-    // Off-hand category auto-detection
+    // Off-hand category strictly respects user's Off-Hand choice (supports Shield, Buckler, Quiver, Focus, Dual Wield, None)
     if (slotId === 'offhand') {
-      const ohCat = (oldItem && DATA.offhandTradeCategories[oldItem.itemClass]) || profile.offhandCategory || 'armour.shield';
-      if (ohCat !== 'none') queryObj.query.filters.type_filters.filters.category.option = ohCat;
+      const chosenOh = state.offhandCategory || (oldItem && DATA.offhandTradeCategories[oldItem.itemClass]) || profile.offhandCategory || 'armour.shield';
+      if (chosenOh === 'dual_wield') {
+        const dwCat = state.weaponCategory || 'weapon.onesword';
+        const wepMeta = getWeaponMeta(dwCat);
+        queryObj.query.filters.type_filters.filters.category.option = dwCat;
+        delete queryObj.query.filters.type_filters.filters.rarity;
+        const exp = expectedWeaponDpsForLevel(maxLvl, dwCat);
+        const minDps = Math.round(exp * 0.6);
+        queryObj.query.filters.equipment_filters = { filters: { dps: { min: minDps } } };
+        queryObj.sort.dps = 'desc';
+        return {
+          url: `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(JSON.stringify(queryObj))}`,
+          mode: `Dual Wield ${wepMeta.label}`,
+          maxPrice,
+          weightsUsed: {},
+          topTags: [`Off-Hand ${wepMeta.label}`, `Min ${minDps}+ DPS`],
+          notes: [`Dual Wield mode: searching ${wepMeta.label} sorted by DPS.`]
+        };
+      } else if (chosenOh !== 'none') {
+        queryObj.query.filters.type_filters.filters.category.option = chosenOh;
+      }
     }
 
-    // Armor defense floor (Evasion / Armour / ES)
-    if (['helmet', 'chest', 'gloves', 'boots'].includes(slotId)) {
+    // Armor defense floor (supports Single, Hybrid, and 'any' = All Defenses!)
+    if (['helmet', 'chest', 'gloves', 'boots'].includes(slotId) && state.defenseType !== 'any') {
       const expDef = expectedDefenseForSlot(slotId, maxLvl, state.defenseType);
-      const floorDef = Math.round(expDef * 0.55);
-      if (floorDef >= 30) {
-        const eqKey = state.defenseType === 'armour' ? 'ar' : state.defenseType === 'es' ? 'es' : 'ev';
-        queryObj.query.filters.equipment_filters = { filters: {} };
-        queryObj.query.filters.equipment_filters.filters[eqKey] = { min: floorDef };
+      const eqFilters = {};
+      if (state.defenseType === 'evasion') eqFilters.ev = { min: Math.round(expDef * 0.55) };
+      else if (state.defenseType === 'armour') eqFilters.ar = { min: Math.round(expDef * 0.55) };
+      else if (state.defenseType === 'es') eqFilters.es = { min: Math.round(expDef * 0.50) };
+      else if (state.defenseType === 'ar_ev') {
+        eqFilters.ar = { min: Math.round(expDef * 0.28) };
+        eqFilters.ev = { min: Math.round(expDef * 0.28) };
+      } else if (state.defenseType === 'ev_es') {
+        eqFilters.ev = { min: Math.round(expDef * 0.30) };
+        eqFilters.es = { min: Math.round(expDef * 0.14) };
+      } else if (state.defenseType === 'ar_es') {
+        eqFilters.ar = { min: Math.round(expDef * 0.30) };
+        eqFilters.es = { min: Math.round(expDef * 0.14) };
+      }
+      if (Object.keys(eqFilters).length > 0) {
+        queryObj.query.filters.equipment_filters = { filters: eqFilters };
       }
     }
 
@@ -780,6 +863,9 @@ window.POE2_GEAR_COACH = (function () {
   return {
     getStage,
     getProfile,
+    getWeaponMeta,
+    getDamageStyle,
+    buildCustomWeights,
     computeEffectiveStats,
     estimateSheetFromGear,
     solveFreeRunes,

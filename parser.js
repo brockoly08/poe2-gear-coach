@@ -1,23 +1,26 @@
-// PoE 2 1.0 Gear Upgrade Coach v1.1 — Client-Side Item, Batch, .build & PoB 2 Code Parser
+// PoE 2 1.0 Gear Upgrade Coach v1.2 — Client-Side Item, Batch, .build & PoB 2 Code Parser
 
 window.POE2_GEAR_PARSER = (function () {
   const DATA = window.POE2_GEAR_DATA;
 
   function cleanRollRanges(line) {
     return line
-      .replace(/^\{[^}]*\}/g, '') // strip PoB {tags:...}{range:...}{crafted} prefixes
-      .replace(/(-?\d+(?:\.\d+)?)\s*\([^)]*\)/g, '$1')
-      .replace(/\s*\((?:rune|implicit|enchant|fractured|desecrated|crafted)\)\s*$/i, '')
+      .replace(/\u00A0/g, ' ') // normalize non-breaking spaces from web copy/paste
+      .replace(/^(?:\{[^}]*\})+/g, '') // strip ALL PoB {tags:...}{range:...}{crafted} prefixes
+      .replace(/^(?:[PS]\d+(?:\s*\+\s*[PS]\d+)*)\s+/i, '') // strip Trade site P1/S4 tier tags if pasted from web
+      .replace(/(-?\d+(?:\.\d+)?%?)\s*\([^)]*\)/g, '$1') // handles both 30(25-30)% and 30%(25-30%)
+      .replace(/\s*\((?:rune|implicit|enchant|fractured|desecrated|crafted|augmented|unmet|local)\)\s*/gi, ' ')
       .replace(/—\s*Unscalable Value/gi, '')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
   function detectSlotFromClass(itemClass, baseType) {
     const c = ((itemClass || '') + ' ' + (baseType || '')).toLowerCase();
-    if (c.includes('helmet') || c.includes('greathelm') || c.includes('cap') || c.includes('hood') || c.includes('circlet') || c.includes('crown') || c.includes('mask') || c.includes('helm')) return 'helmet';
-    if (c.includes('body armour') || c.includes('vest') || c.includes('coat') || c.includes('robe') || c.includes('plate') || c.includes('cuirass') || c.includes('garb') || c.includes('jacket') || c.includes('brigandine') || c.includes('raiment')) return 'chest';
-    if (c.includes('glove') || c.includes('bracer') || c.includes('gauntlet') || c.includes('mitt') || c.includes('wrap')) return 'gloves';
-    if (c.includes('boot') || c.includes('sandal') || c.includes('greave') || c.includes('slipper') || c.includes('shoe') || c.includes('sabaton')) return 'boots';
+    if (c.includes('helmet') || c.includes('greathelm') || c.includes('cap') || c.includes('hood') || c.includes('circlet') || c.includes('crown') || c.includes('mask') || c.includes('helm') || c.includes('tiara') || c.includes('burgonet')) return 'helmet';
+    if (c.includes('body armour') || c.includes('vest') || c.includes('coat') || c.includes('robe') || c.includes('plate') || c.includes('cuirass') || c.includes('garb') || c.includes('jacket') || c.includes('brigandine') || c.includes('raiment') || c.includes('armour') || c.includes('mail') || c.includes('tunic')) return 'chest';
+    if (c.includes('glove') || c.includes('bracer') || c.includes('gauntlet') || c.includes('mitt') || c.includes('wrap') || c.includes('cuff')) return 'gloves';
+    if (c.includes('boot') || c.includes('sandal') || c.includes('greave') || c.includes('slipper') || c.includes('shoe') || c.includes('sabaton') || c.includes('legging') || c.includes('tread') || c.includes('strider')) return 'boots';
     if (c.includes('amulet')) return 'amulet';
     if (c.includes('ring')) return 'ring1';
     if (c.includes('belt') || c.includes('sash')) return 'belt';
@@ -25,7 +28,8 @@ window.POE2_GEAR_PARSER = (function () {
     if (
       c.includes('spear') || c.includes('bow') || c.includes('crossbow') || c.includes('staff') ||
       c.includes('stave') || c.includes('wand') || c.includes('sceptre') || c.includes('mace') ||
-      c.includes('sword') || c.includes('axe') || c.includes('dagger') || c.includes('claw') || c.includes('flail')
+      c.includes('sword') || c.includes('axe') || c.includes('dagger') || c.includes('claw') ||
+      c.includes('flail') || c.includes('trap') || c.includes('blade')
     ) {
       return 'weapon';
     }
@@ -230,8 +234,8 @@ window.POE2_GEAR_PARSER = (function () {
       if (/Critical Hits ignore enemy Elemental Resistances/i.test(line)) item.specialFlags.ignoresResOnCrit = true;
 
       if ((m = line.match(/^Has\s+(\d+)\s+Charm Slot/i))) { item.charmSlots = Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)\s+to maximum Life$/i))) { item.stats.life += Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)\s+to maximum Energy Shield$/i))) {
+      if ((m = line.match(/^([+-]?\d+)\s+to maximum Life\b/i)) && !/per \d+/i.test(line)) { item.stats.life += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)\s+to maximum Energy Shield\b/i)) && !/per \d+/i.test(line)) {
         if (item.detectedSlot && ['amulet', 'ring1', 'ring2', 'belt'].includes(item.detectedSlot)) {
           item.stats.esGlobal += Number(m[1]);
         } else {
@@ -239,8 +243,8 @@ window.POE2_GEAR_PARSER = (function () {
         }
         continue;
       }
-      if ((m = line.match(/^([+-]?\d+)\s+to Spirit$/i))) { item.stats.spirit += Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)%\s+to all Elemental Resistances$/i))) {
+      if ((m = line.match(/^([+-]?\d+)\s+to Spirit\b/i))) { item.stats.spirit += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)%\s+to all Elemental Resistances\b/i))) {
         const v = Number(m[1]);
         item.stats.allEleRes += v;
         item.stats.fireRes += v;
@@ -248,11 +252,17 @@ window.POE2_GEAR_PARSER = (function () {
         item.stats.lightRes += v;
         continue;
       }
-      if ((m = line.match(/^([+-]?\d+)%\s+to Fire Resistance$/i))) { item.stats.fireRes += Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)%\s+to Cold Resistance$/i))) { item.stats.coldRes += Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)%\s+to Lightning Resistance$/i))) { item.stats.lightRes += Number(m[1]); continue; }
-      if ((m = line.match(/^([+-]?\d+)%\s+to Chaos Resistance$/i))) { item.stats.chaosRes += Number(m[1]); continue; }
-      if ((m = line.match(/^(\d+)%\s+increased Movement Speed$/i))) { item.stats.moveSpeed += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)%\s+to Fire Resistance\b/i))) { item.stats.fireRes += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)%\s+to Cold Resistance\b/i))) { item.stats.coldRes += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)%\s+to Lightning Resistance\b/i))) { item.stats.lightRes += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+)%\s+to Chaos Resistance\b/i))) { item.stats.chaosRes += Number(m[1]); continue; }
+      if ((m = line.match(/^([+-]?\d+(?:\.\d+)?)%\s+increased Movement Speed\b/i)) || (m = line.match(/^Movement Speed:\s*\+?(\d+(?:\.\d+)?)%/i))) {
+        // Ignore conditional movement speed (e.g., "while on Full Life" / "if you've Killed Recently") only when base MS wasn't matched? Actually skip "if you've" / "when" / "while" conditional lines so boots' real base MS isn't inflated
+        if (!/\b(if you|while|when|recently|for \d+ seconds)\b/i.test(line)) {
+          item.stats.moveSpeed += Math.round(Number(m[1]));
+          continue;
+        }
+      }
       if ((m = line.match(/^([+-]?\d+)\s+to Accuracy Rating$/i))) { item.stats.accuracy += Number(m[1]); continue; }
       if ((m = line.match(/^(\d+)%\s+increased Attack Speed$/i))) { item.stats.attackSpeed += Number(m[1]); continue; }
       if ((m = line.match(/^(\d+)%\s+increased Cast Speed$/i))) { item.stats.castSpeed += Number(m[1]); continue; }

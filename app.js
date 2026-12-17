@@ -1,11 +1,11 @@
-// PoE 2 1.0 Gear Upgrade Coach v1.1 — Instant Paste, Batch Import, PoB 2 Import, Undo & Live Paper-Doll
+// PoE 2 1.0 Gear Upgrade Coach v1.2 — Full Class/Ascendancy/Weapon/Defense/Damage Builder + Instant Paste + PoB 2 Import
 
 (function () {
   const DATA = window.POE2_GEAR_DATA;
   const PROFILES = window.POE2_GEAR_PROFILES;
   const PARSER = window.POE2_GEAR_PARSER;
   const COACH = window.POE2_GEAR_COACH;
-  const STORAGE_KEY = 'poe2_gear_coach_state_v1_1';
+  const STORAGE_KEY = 'poe2_gear_coach_state_v1_2';
 
   let pasteMode = 'equip';
   let activeWeightTab = 'all';
@@ -16,6 +16,11 @@
     const p = PROFILES.archetypes[0];
     return {
       profileId: p.id,
+      className: p.className || 'Huntress',
+      ascendancyId: p.ascendancyId || 'Huntress1',
+      weaponCategory: p.weaponCategory || 'weapon.spear',
+      offhandCategory: p.offhandCategory || 'armour.shield',
+      damageStyle: p.damageStyle || 'cold_attack',
       league: DATA.defaultLeague,
       stageId: 'act4',
       level: 42,
@@ -45,10 +50,21 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('poe2_gear_coach_state_v1');
+      const raw = localStorage.getItem(STORAGE_KEY)
+        || localStorage.getItem('poe2_gear_coach_state_v1_1')
+        || localStorage.getItem('poe2_gear_coach_state_v1');
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
-      return Object.assign(createDefaultState(), parsed);
+      const merged = Object.assign(createDefaultState(), parsed);
+      const prof = COACH.getProfile(merged.profileId);
+      // Migrate older v1.0 / v1.1 saved state smoothly
+      if (merged.defenseType === 'life') merged.defenseType = 'any';
+      if (!parsed.className) merged.className = prof.className || 'Huntress';
+      if (!parsed.ascendancyId) merged.ascendancyId = prof.ascendancyId || 'Huntress1';
+      if (!parsed.weaponCategory) merged.weaponCategory = prof.weaponCategory || 'weapon.spear';
+      if (!parsed.offhandCategory) merged.offhandCategory = prof.offhandCategory || 'armour.shield';
+      if (!parsed.damageStyle) merged.damageStyle = prof.damageStyle || 'cold_attack';
+      return merged;
     } catch (e) {
       return createDefaultState();
     }
@@ -124,9 +140,40 @@
     return summaryParts;
   }
 
+  function populateAscendancySelect(className, selectedAscId) {
+    const cls = DATA.classes.find(c => c.id === className) || DATA.classes[0];
+    const ascSel = document.getElementById('selectAscendancy');
+    ascSel.innerHTML = cls.ascendancies.map(a =>
+      `<option value="${a.id}">${escapeHtml(a.name)}</option>`
+    ).join('');
+    const valid = cls.ascendancies.some(a => a.id === selectedAscId);
+    ascSel.value = valid ? selectedAscId : cls.ascendancies[0].id;
+    state.ascendancyId = ascSel.value;
+  }
+
   function initSelects() {
     document.getElementById('selectProfile').innerHTML = PROFILES.archetypes.map(p =>
       `<option value="${p.id}">${escapeHtml(p.name)}</option>`
+    ).join('');
+
+    document.getElementById('selectClass').innerHTML = DATA.classes.map(c =>
+      `<option value="${c.id}">${escapeHtml(c.name)}</option>`
+    ).join('');
+
+    document.getElementById('selectWeapon').innerHTML = DATA.weaponOptions.map(w =>
+      `<option value="${w.id}">${escapeHtml(w.label)}</option>`
+    ).join('');
+
+    document.getElementById('selectOffhand').innerHTML = DATA.offhandOptions.map(o =>
+      `<option value="${o.id}">${escapeHtml(o.label)}</option>`
+    ).join('');
+
+    document.getElementById('selectDefense').innerHTML = DATA.defenseOptions.map(d =>
+      `<option value="${d.id}">${escapeHtml(d.label)}</option>`
+    ).join('');
+
+    document.getElementById('selectDamageStyle').innerHTML = DATA.damageStyleOptions.map(d =>
+      `<option value="${d.id}">${escapeHtml(d.label)}</option>`
     ).join('');
 
     document.getElementById('selectLeague').innerHTML = DATA.leagues.map(l =>
@@ -140,13 +187,18 @@
 
   function syncInputsFromState() {
     document.getElementById('selectProfile').value = state.profileId;
+    document.getElementById('selectClass').value = state.className || 'Duelist';
+    populateAscendancySelect(state.className || 'Duelist', state.ascendancyId);
+    document.getElementById('selectWeapon').value = state.weaponCategory || 'weapon.onesword';
+    document.getElementById('selectOffhand').value = state.offhandCategory || 'armour.shield';
+    document.getElementById('selectDefense').value = state.defenseType || 'any';
+    document.getElementById('selectDamageStyle').value = state.damageStyle || 'phys_attack';
     document.getElementById('selectLeague').value = state.league;
     document.getElementById('selectStage').value = state.stageId;
     document.getElementById('inputLevel').value = state.level;
     document.getElementById('inputBudget').value = state.totalBudget;
     document.getElementById('selectCurrency').value = state.currency;
     document.getElementById('inputTargetSpirit').value = state.targetSpirit;
-    document.getElementById('selectDefense').value = state.defenseType;
     document.getElementById('inputBonusRes').value = state.bonusRes !== undefined ? state.bonusRes : 20;
     document.getElementById('flagLycosidae').checked = !!state.flags.lycosidae;
     document.getElementById('flagBeastial').checked = !!state.flags.beastialSkin;
@@ -207,7 +259,7 @@
     }
 
     if (eff.gaps.es > 0) setHint('gapEs', `Need +${eff.gaps.es}`, 'hint-warn');
-    else setHint('gapEs', state.defenseType === 'es' ? 'Solid' : '-', 'hint-ok');
+    else setHint('gapEs', (['es', 'ev_es', 'ar_es'].includes(state.defenseType) || state.flags.ci) ? 'Solid' : '-', 'hint-ok');
 
     if (eff.gaps.spirit > 0) setHint('gapSpirit', `Need +${eff.gaps.spirit}`, 'hint-warn');
     else setHint('gapSpirit', 'Met', 'hint-ok');
@@ -338,11 +390,19 @@
         ? `<div class="slot-focus-row"><span class="focus-label">Search Focus:</span>${trade.topTags.map(t => `<span class="focus-pill">${escapeHtml(t)}</span>`).join('')}</div>`
         : '';
 
+      const slotHeading = slot.id === 'weapon'
+        ? `Main Hand • ${COACH.getWeaponMeta(state.weaponCategory).label}`
+        : slot.id === 'offhand'
+          ? `Off-Hand • ${(DATA.offhandOptions.find(o => o.id === state.offhandCategory) || DATA.offhandOptions[0]).label}`
+          : slot.label;
+
+      const isOffhandDisabled = slot.id === 'offhand' && state.offhandCategory === 'none';
+
       return `
         <div class="slot-card status-${ev.status} ${isTop ? 'top-bottleneck' : ''}">
           <div class="slot-top">
             <div class="slot-title-wrap">
-              <span class="slot-label">${isTop ? '<span style="color:var(--gold)">&#9733; START HERE • </span>' : ''}${escapeHtml(slot.label)}${spent > 0 ? ` • Paid ${spent} ${unit}` : ''}</span>
+              <span class="slot-label">${isTop ? '<span style="color:var(--gold)">&#9733; START HERE • </span>' : ''}${escapeHtml(slotHeading)}${spent > 0 ? ` • Paid ${spent} ${unit}` : ''}</span>
               ${nameHtml}
             </div>
             <span class="pill pill-${ev.status}">${ev.status}${ev.status !== 'KEEP' && ev.status !== 'EMPTY' ? ` (${ev.severity})` : ''}</span>
@@ -359,10 +419,10 @@
             </div>
             <div class="slot-actions">
               ${spiritToggleHtml}
-              <button class="btn btn-xs btn-ghost" data-inspect="${slot.id}" title="View exact Weighted Sum stats &amp; weights">Weights</button>
+              ${!isOffhandDisabled ? `<button class="btn btn-xs btn-ghost" data-inspect="${slot.id}" title="View exact Weighted Sum stats &amp; weights">Weights</button>` : ''}
               <button class="btn btn-xs ${isPinned ? 'btn-gold' : 'btn-ghost'}" data-pin="${slot.id}" title="Pin as KEEP (allocates 0 budget)">${isPinned ? 'Pinned' : 'Keep'}</button>
               ${it ? `<button class="btn btn-xs btn-danger-ghost" data-clear-slot="${slot.id}" title="Remove item from this slot">&times;</button>` : ''}
-              <a class="btn btn-xs btn-gold" href="${trade.url}" target="_blank" rel="noopener">Trade &#8599;</a>
+              ${!isOffhandDisabled ? `<a class="btn btn-xs btn-gold" href="${trade.url}" target="_blank" rel="noopener">Trade &#8599;</a>` : '<span class="pill pill-muted">2H Active</span>'}
             </div>
           </div>
         </div>
@@ -756,6 +816,11 @@
     const prof = COACH.getProfile(sample.profileId);
     state = createDefaultState();
     state.profileId = sample.profileId;
+    state.className = prof.className || 'Huntress';
+    state.ascendancyId = prof.ascendancyId || 'Huntress1';
+    state.weaponCategory = prof.weaponCategory || 'weapon.spear';
+    state.offhandCategory = prof.offhandCategory || 'armour.shield';
+    state.damageStyle = prof.damageStyle || 'cold_attack';
     state.level = sample.level;
     state.stageId = sample.stageId;
     state.totalBudget = sample.totalBudget;
@@ -845,9 +910,16 @@
         pushUndoSnapshot();
         const prof = COACH.getProfile(res.profileId);
         state.profileId = prof.id;
+        state.className = prof.className || state.className;
+        state.ascendancyId = prof.ascendancyId || state.ascendancyId;
         state.level = res.level;
         state.stageId = res.level >= 78 ? 'maps_endgame' : res.level >= 65 ? 'maps_early' : res.level >= 53 ? 'act5' : res.level >= 42 ? 'act4' : 'act3';
         state.defenseType = prof.defenseType;
+        state.damageStyle = prof.damageStyle || 'phys_attack';
+        state.weaponCategory = (res.items.weapon && DATA.weaponTradeCategories[res.items.weapon.itemClass]) || prof.weaponCategory;
+        const importedWepMeta = COACH.getWeaponMeta(state.weaponCategory);
+        state.offhandCategory = (res.items.offhand && DATA.offhandTradeCategories[res.items.offhand.itemClass])
+          || (importedWepMeta.isTwoHand ? 'none' : prof.offhandCategory);
         state.targetSpirit = prof.targetSpirit;
         state.weights = Object.assign({}, prof.weights);
         state.flags = Object.assign({}, prof.flags);
@@ -878,7 +950,12 @@
     document.getElementById('selectProfile').addEventListener('change', (e) => {
       const p = COACH.getProfile(e.target.value);
       state.profileId = p.id;
-      state.defenseType = p.defenseType;
+      state.className = p.className || 'Duelist';
+      state.ascendancyId = p.ascendancyId || 'Duelist2';
+      state.weaponCategory = p.weaponCategory || 'weapon.onesword';
+      state.offhandCategory = p.offhandCategory || 'armour.shield';
+      state.defenseType = p.defenseType || 'any';
+      state.damageStyle = p.damageStyle || 'phys_attack';
       state.targetSpirit = p.targetSpirit;
       state.flags = Object.assign({}, p.flags);
       state.weights = Object.assign({}, p.weights);
@@ -887,13 +964,91 @@
       showToast(`Loaded profile: ${p.name}`);
     });
 
+    document.getElementById('selectClass').addEventListener('change', (e) => {
+      const cls = DATA.classes.find(c => c.id === e.target.value) || DATA.classes[0];
+      state.className = cls.id;
+      state.ascendancyId = cls.ascendancies[0].id;
+      state.weaponCategory = cls.defaultWeapon;
+      state.offhandCategory = cls.defaultOffhand;
+      state.defenseType = cls.defaultDefense;
+      state.damageStyle = cls.defaultDamage;
+      state.profileId = 'custom_blank';
+      state.flags = { lycosidae: false, beastialSkin: false, ci: false };
+      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      syncInputsFromState();
+      renderAll();
+      showToast(`Set ${cls.name} (${cls.ascendancies[0].name}) — ${COACH.getWeaponMeta(state.weaponCategory).label}`);
+    });
+
+    document.getElementById('selectAscendancy').addEventListener('change', (e) => {
+      state.ascendancyId = e.target.value;
+      const curProf = COACH.getProfile(state.profileId);
+      if (curProf.ascendancyId !== state.ascendancyId) state.profileId = 'custom_blank';
+      syncInputsFromState();
+      renderAll();
+    });
+
+    document.getElementById('selectWeapon').addEventListener('change', (e) => {
+      const wepId = e.target.value;
+      const wepMeta = COACH.getWeaponMeta(wepId);
+      state.weaponCategory = wepId;
+      if (wepMeta.isTwoHand) {
+        state.offhandCategory = 'none';
+      } else if (wepId === 'weapon.bow') {
+        state.offhandCategory = 'armour.quiver';
+      } else if (state.offhandCategory === 'none' || state.offhandCategory === 'armour.quiver') {
+        state.offhandCategory = wepMeta.isCaster ? 'armour.focus' : 'armour.shield';
+      }
+      const isSpellStyle = ['ele_spell', 'chaos_spell', 'minion_spirit'].includes(state.damageStyle);
+      if (wepMeta.isCaster && !isSpellStyle) {
+        state.damageStyle = wepId === 'weapon.sceptre' ? 'minion_spirit' : 'ele_spell';
+        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      } else if (!wepMeta.isCaster && isSpellStyle) {
+        state.damageStyle = 'phys_attack';
+        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      }
+      const curProf = COACH.getProfile(state.profileId);
+      if (curProf.weaponCategory !== wepId) state.profileId = 'custom_blank';
+      syncInputsFromState();
+      renderAll();
+      showToast(`Weapon searches locked to ${wepMeta.label}`);
+    });
+
+    document.getElementById('selectOffhand').addEventListener('change', (e) => {
+      state.offhandCategory = e.target.value;
+      const curProf = COACH.getProfile(state.profileId);
+      if (curProf.offhandCategory !== state.offhandCategory) state.profileId = 'custom_blank';
+      syncInputsFromState();
+      renderAll();
+    });
+
+    document.getElementById('selectDefense').addEventListener('change', (e) => {
+      state.defenseType = e.target.value;
+      if (state.profileId === 'custom_blank') {
+        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      } else {
+        const esActive = ['es', 'ev_es', 'ar_es'].includes(state.defenseType) || state.flags.ci;
+        state.weights.esLocal = esActive ? (state.flags.ci ? 2.2 : 1.6) : 0;
+        state.weights.esGlobal = esActive ? (state.flags.ci ? 2.4 : 1.6) : 0;
+      }
+      renderAll();
+    });
+
+    document.getElementById('selectDamageStyle').addEventListener('change', (e) => {
+      state.damageStyle = e.target.value;
+      state.profileId = 'custom_blank';
+      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      syncInputsFromState();
+      renderAll();
+      showToast(`Rebuilt stat weights for ${COACH.getDamageStyle(state.damageStyle).label}`);
+    });
+
     document.getElementById('selectLeague').addEventListener('change', (e) => { state.league = e.target.value; renderAll(); });
     document.getElementById('selectStage').addEventListener('change', (e) => { state.stageId = e.target.value; renderAll(); });
     document.getElementById('inputLevel').addEventListener('change', (e) => { state.level = Math.max(1, Math.min(100, Number(e.target.value) || 1)); renderAll(); });
     document.getElementById('inputBudget').addEventListener('change', (e) => { state.totalBudget = Math.max(0, Number(e.target.value) || 0); state.budgetOverrides = {}; renderAll(); });
     document.getElementById('selectCurrency').addEventListener('change', (e) => { state.currency = e.target.value; state.budgetOverrides = {}; renderAll(); });
     document.getElementById('inputTargetSpirit').addEventListener('change', (e) => { state.targetSpirit = Math.max(0, Number(e.target.value) || 0); renderAll(); });
-    document.getElementById('selectDefense').addEventListener('change', (e) => { state.defenseType = e.target.value; renderAll(); });
     document.getElementById('inputBonusRes').addEventListener('change', (e) => { state.bonusRes = Number(e.target.value) || 0; saveState(); });
 
     document.getElementById('flagLycosidae').addEventListener('change', (e) => { state.flags.lycosidae = e.target.checked; renderAll(); });
@@ -953,10 +1108,14 @@
     });
 
     document.getElementById('btnResetWeights').addEventListener('click', () => {
-      const p = COACH.getProfile(state.profileId);
-      state.weights = Object.assign({}, p.weights);
+      if (state.profileId === 'custom_blank') {
+        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      } else {
+        const p = COACH.getProfile(state.profileId);
+        state.weights = Object.assign({}, p.weights);
+      }
       renderAll();
-      showToast('Weights reset to preset defaults.');
+      showToast('Weights reset to build defaults.');
     });
 
     document.querySelectorAll('.w-tab').forEach(tab => {
@@ -978,7 +1137,12 @@
         pushUndoSnapshot();
         const p = COACH.getProfile(res.profileId);
         state.profileId = p.id;
-        state.defenseType = p.defenseType;
+        state.className = p.className || 'Duelist';
+        state.ascendancyId = p.ascendancyId || 'Duelist2';
+        state.weaponCategory = p.weaponCategory || 'weapon.onesword';
+        state.offhandCategory = p.offhandCategory || 'armour.shield';
+        state.defenseType = p.defenseType || 'any';
+        state.damageStyle = p.damageStyle || 'phys_attack';
         state.targetSpirit = p.targetSpirit;
         state.weights = Object.assign({}, p.weights);
         state.flags = Object.assign({}, p.flags, res.flags);

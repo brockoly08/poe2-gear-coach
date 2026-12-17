@@ -2,13 +2,78 @@
 // 100% client-side, zero-backend data module.
 
 window.POE2_GEAR_DATA = {
-  version: '1.0.0',
+  version: '1.2.0',
   defaultLeague: 'Conquerors of Wraeclast',
   leagues: [
     'Conquerors of Wraeclast',
     'Hardcore Conquerors of Wraeclast',
     'Standard',
     'Hardcore'
+  ],
+
+  // All 10 playable PoE 2 1.0 Classes & 26 official Ascendancies
+  classes: [
+    { id: 'Duelist',   name: 'Duelist',   defaultWeapon: 'weapon.onesword', defaultOffhand: 'armour.shield', defaultDefense: 'ar_ev', defaultDamage: 'phys_attack', ascendancies: [{ id: 'Duelist2', name: 'Knight' }, { id: 'Duelist1', name: 'Master at Arms' }] },
+    { id: 'Shadow',    name: 'Shadow',    defaultWeapon: 'weapon.dagger',   defaultOffhand: 'armour.buckler',defaultDefense: 'ev_es', defaultDamage: 'chaos_poison', ascendancies: [{ id: 'Shadow1', name: 'Assassin' }, { id: 'Shadow2', name: 'Infiltrator' }] },
+    { id: 'Huntress',  name: 'Huntress',  defaultWeapon: 'weapon.spear',    defaultOffhand: 'armour.shield', defaultDefense: 'evasion', defaultDamage: 'cold_attack', ascendancies: [{ id: 'Huntress1', name: 'Amazon' }, { id: 'Huntress2', name: 'Spirit Walker' }, { id: 'Huntress3', name: 'Ritualist' }] },
+    { id: 'Ranger',    name: 'Ranger',    defaultWeapon: 'weapon.bow',      defaultOffhand: 'armour.quiver', defaultDefense: 'evasion', defaultDamage: 'light_attack', ascendancies: [{ id: 'Ranger1', name: 'Deadeye' }, { id: 'Ranger3', name: 'Pathfinder' }] },
+    { id: 'Warrior',   name: 'Warrior',   defaultWeapon: 'weapon.twomace',  defaultOffhand: 'none',          defaultDefense: 'armour',  defaultDamage: 'phys_attack', ascendancies: [{ id: 'Warrior1', name: 'Titan' }, { id: 'Warrior2', name: 'Warbringer' }, { id: 'Warrior3', name: 'Smith of Kitava' }] },
+    { id: 'Mercenary', name: 'Mercenary', defaultWeapon: 'weapon.crossbow', defaultOffhand: 'none',          defaultDefense: 'ar_ev',   defaultDamage: 'light_attack', ascendancies: [{ id: 'Mercenary1', name: 'Tactician' }, { id: 'Mercenary2', name: 'Witchhunter' }, { id: 'Mercenary3', name: 'Gemling Legionnaire' }] },
+    { id: 'Monk',      name: 'Monk',      defaultWeapon: 'weapon.warstaff', defaultOffhand: 'none',          defaultDefense: 'ev_es',   defaultDamage: 'cold_attack', ascendancies: [{ id: 'Monk2', name: 'Invoker' }, { id: 'Monk3', name: 'Acolyte of Chayula' }, { id: 'Monk1', name: 'Martial Artist' }] },
+    { id: 'Witch',     name: 'Witch',     defaultWeapon: 'weapon.wand',     defaultOffhand: 'armour.focus',  defaultDefense: 'es',      defaultDamage: 'chaos_spell', ascendancies: [{ id: 'Witch1', name: 'Infernalist' }, { id: 'Witch2', name: 'Blood Mage' }, { id: 'Witch3', name: 'Lich' }, { id: 'Witch3b', name: 'Abyssal Lich' }] },
+    { id: 'Sorceress', name: 'Sorceress', defaultWeapon: 'weapon.wand',     defaultOffhand: 'armour.focus',  defaultDefense: 'es',      defaultDamage: 'ele_spell',   ascendancies: [{ id: 'Sorceress1', name: 'Stormweaver' }, { id: 'Sorceress2', name: 'Chronomancer' }, { id: 'Sorceress3', name: 'Disciple of Varashta' }] },
+    { id: 'Druid',     name: 'Druid',     defaultWeapon: 'weapon.staff',    defaultOffhand: 'none',          defaultDefense: 'ar_es',   defaultDamage: 'ele_spell',   ascendancies: [{ id: 'Druid1', name: 'Oracle' }, { id: 'Druid2', name: 'Shaman' }] }
+  ],
+
+  weaponOptions: [
+    { id: 'weapon.spear',    label: 'Spear (1H)',             isTwoHand: false, isCaster: false, sort: 'dps' },
+    { id: 'weapon.onesword', label: 'One-Hand Sword',         isTwoHand: false, isCaster: false, sort: 'pdps' },
+    { id: 'weapon.twosword', label: 'Two-Hand Sword',         isTwoHand: true,  isCaster: false, sort: 'pdps' },
+    { id: 'weapon.dagger',   label: 'Dagger (1H)',            isTwoHand: false, isCaster: false, sort: 'dps' },
+    { id: 'weapon.bow',      label: 'Bow (2H + Quiver)',      isTwoHand: false, isCaster: false, sort: 'dps' },
+    { id: 'weapon.crossbow', label: 'Crossbow (2H)',          isTwoHand: true,  isCaster: false, sort: 'dps' },
+    { id: 'weapon.warstaff', label: 'Quarterstaff (2H)',      isTwoHand: true,  isCaster: false, sort: 'dps' },
+    { id: 'weapon.onemace',  label: 'One-Hand Mace',          isTwoHand: false, isCaster: false, sort: 'pdps' },
+    { id: 'weapon.twomace',  label: 'Two-Hand Mace',          isTwoHand: true,  isCaster: false, sort: 'pdps' },
+    { id: 'weapon.oneaxe',   label: 'One-Hand Axe',           isTwoHand: false, isCaster: false, sort: 'pdps' },
+    { id: 'weapon.twoaxe',   label: 'Two-Hand Axe',           isTwoHand: true,  isCaster: false, sort: 'pdps' },
+    { id: 'weapon.claw',     label: 'Claw (1H)',              isTwoHand: false, isCaster: false, sort: 'dps' },
+    { id: 'weapon.flail',    label: 'Flail (1H)',             isTwoHand: false, isCaster: false, sort: 'dps' },
+    { id: 'weapon.wand',     label: 'Wand (1H Caster)',       isTwoHand: false, isCaster: true,  sort: 'weighted' },
+    { id: 'weapon.staff',    label: 'Staff (2H Caster)',      isTwoHand: true,  isCaster: true,  sort: 'weighted' },
+    { id: 'weapon.sceptre',  label: 'Sceptre (Minion/Aura)',  isTwoHand: false, isCaster: true,  sort: 'weighted' },
+    { id: 'weapon.trap',     label: 'Trap Weapon',            isTwoHand: false, isCaster: false, sort: 'dps' }
+  ],
+
+  offhandOptions: [
+    { id: 'armour.shield',  label: 'Shield / Tower Shield' },
+    { id: 'armour.buckler', label: 'Buckler (Parry)' },
+    { id: 'armour.quiver',  label: 'Quiver (Bow)' },
+    { id: 'armour.focus',   label: 'Focus (Caster)' },
+    { id: 'dual_wield',     label: 'Dual Wield (2nd 1H Weapon)' },
+    { id: 'none',           label: 'None (Two-Handed Weapon)' }
+  ],
+
+  defenseOptions: [
+    { id: 'evasion', label: 'Evasion' },
+    { id: 'armour',  label: 'Armour' },
+    { id: 'es',      label: 'Energy Shield' },
+    { id: 'ar_ev',   label: 'Armour + Evasion (Hybrid)' },
+    { id: 'ev_es',   label: 'Evasion + Energy Shield' },
+    { id: 'ar_es',   label: 'Armour + Energy Shield' },
+    { id: 'any',     label: 'All / Any Defense (Life + Res Focus)' }
+  ],
+
+  damageStyleOptions: [
+    { id: 'phys_attack',  label: 'Physical / Melee Attack',   sort: 'pdps',     weights: { flatPhys: 4.8, attackSpeed: 4.8, meleeSkills: 40, critChance: 1.6, critMulti: 2.0, accuracy: 0.25, str: 1.1, dex: 0.9 } },
+    { id: 'cold_attack',  label: 'Cold / Freeze Attack',      sort: 'dps',      weights: { flatCold: 4.5, flatPhys: 3.8, attackSpeed: 5.0, critMulti: 2.2, meleeSkills: 38, accuracy: 0.30, coldDmg: 1.6, dex: 1.0 } },
+    { id: 'fire_attack',  label: 'Fire / Ignite Attack',      sort: 'dps',      weights: { flatFire: 4.5, flatPhys: 3.5, attackSpeed: 4.5, fireDmg: 2.2, meleeSkills: 38, str: 1.1 } },
+    { id: 'light_attack', label: 'Lightning / Crit Attack',   sort: 'dps',      weights: { flatLight: 4.5, flatPhys: 3.5, attackSpeed: 5.0, critChance: 2.0, critMulti: 2.4, lightDmg: 1.8, accuracy: 0.25, dex: 1.0 } },
+    { id: 'bleed_impale', label: 'Bleed / Impale Physical',   sort: 'pdps',     weights: { flatPhys: 5.0, attackSpeed: 4.6, critMulti: 2.2, meleeSkills: 42, accuracy: 0.25, str: 1.1, dex: 1.0 } },
+    { id: 'chaos_poison', label: 'Chaos / Poison Attack',     sort: 'pdps',     weights: { flatPhys: 4.8, attackSpeed: 5.0, chaosDmg: 2.4, accuracy: 0.22, dex: 1.2 } },
+    { id: 'ele_spell',    label: 'Elemental Spellcaster',     sort: 'weighted', weights: { spellDmg: 2.4, castSpeed: 5.0, critChance: 1.8, critMulti: 2.2, coldDmg: 1.4, fireDmg: 1.4, lightDmg: 1.4, mana: 0.8, manaRegen: 1.2, int: 1.3 } },
+    { id: 'chaos_spell',  label: 'Chaos / DoT Spellcaster',   sort: 'weighted', weights: { spellDmg: 2.4, chaosDmg: 2.8, castSpeed: 4.8, mana: 0.6, manaRegen: 1.2, int: 1.3 } },
+    { id: 'minion_spirit',label: 'Minion / Spirit Stacker',   sort: 'weighted', weights: { spirit: 5.5, int: 1.2, str: 0.8 } }
   ],
 
   // Act / Endgame elemental resistance penalties in PoE 2 1.0
@@ -91,7 +156,8 @@ window.POE2_GEAR_DATA = {
     'Two Hand Axes': 'weapon.twoaxe',
     'Daggers': 'weapon.dagger',
     'Claws': 'weapon.claw',
-    'Flails': 'weapon.flail'
+    'Flails': 'weapon.flail',
+    'Traps': 'weapon.trap'
   },
 
   offhandTradeCategories: {
