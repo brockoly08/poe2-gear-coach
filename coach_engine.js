@@ -34,8 +34,9 @@ window.POE2_GEAR_COACH = (function () {
   }
 
   // Synthesize smart default weights whenever user picks Class / Ascendancy / Weapon / Defense / Damage Style
-  function buildCustomWeights(defenseType, damageStyleId, flags) {
+  function buildCustomWeights(defenseType, damageStyleId, flags, weaponCategory) {
     const dmg = getDamageStyle(damageStyleId);
+    const wep = weaponCategory ? getWeaponMeta(weaponCategory) : null;
     const f = flags || {};
     const w = {
       life: f.ci ? 0.1 : (defenseType === 'es' ? 1.0 : 1.5),
@@ -45,11 +46,37 @@ window.POE2_GEAR_COACH = (function () {
     if (['es', 'ev_es', 'ar_es'].includes(defenseType) || f.ci) {
       w.esLocal = f.ci ? 2.2 : 1.6;
       w.esGlobal = f.ci ? 2.4 : 1.6;
+      w.esPct = f.ci ? 2.2 : 1.4;
       if (f.ci) w.chaosRes = 0;
     }
+    if (['evasion', 'ar_ev', 'ev_es'].includes(defenseType)) {
+      w.deflectEv = 2.8;
+    }
+    if (['armour', 'ar_ev', 'ar_es'].includes(defenseType)) {
+      w.deflectAr = 2.4;
+    }
     Object.assign(w, dmg.weights || {});
+    // Apply weapon-type smart weight shifts (e.g. Bow/Xbow -> +Projectile, Dagger/Claw -> Crit, Mace/Axe -> % Phys + Leech, Trap -> Skill Speed)
+    if (wep && wep.weightAdjust) {
+      for (const [k, val] of Object.entries(wep.weightAdjust)) {
+        if (val === 0) delete w[k];
+        else w[k] = val;
+      }
+    }
     if (f.lycosidae) w.accuracy = Math.max(w.accuracy || 0, 0.38);
     return w;
+  }
+
+  function stageIdForLevel(level) {
+    const lvl = Number(level) || 1;
+    if (lvl <= 15) return 'act1';
+    if (lvl <= 30) return 'act2';
+    if (lvl <= 41) return 'act3';
+    if (lvl <= 52) return 'act4';
+    if (lvl <= 60) return 'act5';
+    if (lvl <= 64) return 'act6';
+    if (lvl <= 78) return 'maps_early';
+    return 'maps_endgame';
   }
 
   function getCurrentArmorDefense(it, defenseType) {
@@ -742,6 +769,8 @@ window.POE2_GEAR_COACH = (function () {
 
     const beatPct = Math.max(0, Number(state.beatEquippedPct) || 0);
     const dmgMeta = getDamageStyle(state.damageStyle);
+    const activeWepMeta = getWeaponMeta(state.weaponCategory || profile.weaponCategory || 'weapon.onesword');
+    const primarySkillStat = (activeWepMeta && activeWepMeta.skillStat) || (dmgMeta && dmgMeta.skillStat) || 'meleeSkills';
 
     // Build reusable hard AND crafting/skill filters (Open Prefix/Suffix, +Skills)
     const buildGlobalAndFilters = (targetSlotId) => {
@@ -752,8 +781,8 @@ window.POE2_GEAR_COACH = (function () {
         f.push({ id: DATA.craftingStats.emptySuffix, value: { min: 1 } });
       }
       const minSkills = Number(state.minSkillLevel) || 0;
-      if (minSkills > 0 && dmgMeta && dmgMeta.skillStat && DATA.stats[dmgMeta.skillStat]) {
-        const sMeta = DATA.stats[dmgMeta.skillStat];
+      if (minSkills > 0 && primarySkillStat && DATA.stats[primarySkillStat]) {
+        const sMeta = DATA.stats[primarySkillStat];
         if (sMeta.slots.includes(targetSlotId)) {
           f.push({ id: sMeta.id, value: { min: minSkills } });
         }
@@ -871,8 +900,8 @@ window.POE2_GEAR_COACH = (function () {
     const andFilters = buildGlobalAndFilters(slotId);
     if (state.openAffix === 'prefix') notes.unshift('Crafting Filter: Must have at least 1 Open Prefix.');
     if (state.openAffix === 'suffix') notes.unshift('Crafting Filter: Must have at least 1 Open Suffix.');
-    if (Number(state.minSkillLevel) > 0 && dmgMeta && dmgMeta.skillStat && DATA.stats[dmgMeta.skillStat] && DATA.stats[dmgMeta.skillStat].slots.includes(slotId)) {
-      notes.unshift(`Endgame Filter: Requires at least +${state.minSkillLevel} ${DATA.stats[dmgMeta.skillStat].short}.`);
+    if (Number(state.minSkillLevel) > 0 && primarySkillStat && DATA.stats[primarySkillStat] && DATA.stats[primarySkillStat].slots.includes(slotId)) {
+      notes.unshift(`Endgame Filter: Requires at least +${state.minSkillLevel} ${DATA.stats[primarySkillStat].short}.`);
     }
     if (endgameCraftNotes.length > 0) notes.unshift(`Endgame Filters: ${endgameCraftNotes.join(' • ')}`);
 
@@ -999,6 +1028,7 @@ window.POE2_GEAR_COACH = (function () {
 
   return {
     getStage,
+    stageIdForLevel,
     getProfile,
     getWeaponMeta,
     getDamageStyle,

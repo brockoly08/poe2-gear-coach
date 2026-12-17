@@ -60,11 +60,11 @@
         </div>
         <div class="field field-sm">
           <label for="inputLevel">Char Lv</label>
-          <input id="inputLevel" type="number" min="1" max="100" value="42" />
+          <input id="inputLevel" type="number" min="1" max="100" value="1" />
         </div>
         <div class="field field-sm">
           <label for="inputBudget">Total Budget</label>
-          <input id="inputBudget" type="number" min="0" max="9999" step="1" value="15" />
+          <input id="inputBudget" type="number" min="0" max="9999" step="1" value="5" />
         </div>
         <div class="field field-sm">
           <label for="selectCurrency">Currency</label>
@@ -170,7 +170,7 @@
           </div>
           <div class="flag-group">
             <span class="flag-label">Target Spirit:</span>
-            <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="90" class="tiny-input" />
+            <input id="inputTargetSpirit" type="number" min="0" max="500" step="10" value="30" class="tiny-input" />
           </div>
           <label class="toggle-chip" title="Only show Uncorrupted items so you can still add Runes, Quality, Anoints or Exalt slam">
             <input id="flagUncorrupted" type="checkbox" />
@@ -205,13 +205,13 @@
         <div class="sheet-header">
           <div class="sheet-header-left">
             <span class="sheet-title">Live Sheet</span>
-            <span id="stagePenaltyTag" class="pill pill-muted">Act 4: -30% Res</span>
+            <span id="stagePenaltyTag" class="pill pill-muted">Act 1: 0% Res</span>
             <span id="sheetDeltaBanner" class="delta-banner hidden"></span>
           </div>
           <div class="sheet-header-right">
             <label class="inline-field" title="Optional: Extra resistances from campaign quests or passive tree (e.g. +20% from Act bosses)">
               <span>+Tree/Quest Res %:</span>
-              <input id="inputBonusRes" type="number" min="0" max="100" value="20" class="tiny-input" />
+              <input id="inputBonusRes" type="number" min="0" max="100" value="0" class="tiny-input" />
             </label>
             <button id="btnEstimateSheet" class="btn btn-xs btn-secondary" title="Auto-calculate your Resists, Spirit &amp; rough Life from your pasted gear + Act penalty (zero manual typing!)">Auto-Fill From Gear</button>
           </div>
@@ -219,7 +219,7 @@
         <div class="sheet-grid">
           <div class="stat-box" id="boxLife">
             <label for="sheetLife">Life</label>
-            <input id="sheetLife" type="number" value="850" />
+            <input id="sheetLife" type="number" value="60" />
             <span id="gapLife" class="stat-hint"></span>
           </div>
           <div class="stat-box" id="boxEs">
@@ -229,22 +229,22 @@
           </div>
           <div class="stat-box" id="boxSpirit">
             <label for="sheetSpirit">Spirit</label>
-            <input id="sheetSpirit" type="number" value="60" />
+            <input id="sheetSpirit" type="number" value="0" />
             <span id="gapSpirit" class="stat-hint"></span>
           </div>
           <div class="stat-box stat-fire" id="boxFire">
             <label for="sheetFire">Fire %</label>
-            <input id="sheetFire" type="number" value="40" />
+            <input id="sheetFire" type="number" value="0" />
             <span id="gapFire" class="stat-hint"></span>
           </div>
           <div class="stat-box stat-cold" id="boxCold">
             <label for="sheetCold">Cold %</label>
-            <input id="sheetCold" type="number" value="40" />
+            <input id="sheetCold" type="number" value="0" />
             <span id="gapCold" class="stat-hint"></span>
           </div>
           <div class="stat-box stat-light" id="boxLight">
             <label for="sheetLight">Light %</label>
-            <input id="sheetLight" type="number" value="40" />
+            <input id="sheetLight" type="number" value="0" />
             <span id="gapLight" class="stat-hint"></span>
           </div>
           <div class="stat-box stat-chaos" id="boxChaos">
@@ -254,17 +254,17 @@
           </div>
           <div class="stat-box" id="boxStr">
             <label for="sheetStr">STR</label>
-            <input id="sheetStr" type="number" value="40" />
+            <input id="sheetStr" type="number" value="15" />
             <span id="gapStr" class="stat-hint"></span>
           </div>
           <div class="stat-box" id="boxDex">
             <label for="sheetDex">DEX</label>
-            <input id="sheetDex" type="number" value="80" />
+            <input id="sheetDex" type="number" value="15" />
             <span id="gapDex" class="stat-hint"></span>
           </div>
           <div class="stat-box" id="boxInt">
             <label for="sheetInt">INT</label>
-            <input id="sheetInt" type="number" value="40" />
+            <input id="sheetInt" type="number" value="15" />
             <span id="gapInt" class="stat-hint"></span>
           </div>
         </div>
@@ -282,6 +282,9 @@
               <button id="tabEquipMode" class="mode-tab active">Equip / Upgrade</button>
               <button id="tabCompareMode" class="mode-tab">Compare Before Buying</button>
             </div>
+          </div>
+          <div id="quickStartBanner" class="quickstart-banner">
+            <strong>Quick Start:</strong> Pick your <strong>Class &amp; Weapon</strong> above (or paste any item — your <strong>Char Lv, Act &amp; Weapon</strong> auto-detect!), hover gear in PoE 2 and press <code>Ctrl+C</code> &rarr; <code>Ctrl+V</code> here, or click <strong>Import PoB 2</strong> / <strong>Load Demo</strong>.
           </div>
           <textarea id="smartPasteInput" rows="3" placeholder="Tip: Just press Ctrl+V anywhere on the page after copying an item in PoE 2! Or paste 1 to 10 items at once right here..."></textarea>
           <div class="paste-controls">

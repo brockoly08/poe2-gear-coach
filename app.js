@@ -15,14 +15,15 @@
   let undoStack = []; // in-session undo snapshots
 
   function createDefaultState() {
-    const p = PROFILES.archetypes[0];
+    const p = COACH.getProfile('custom_blank');
+    const defFlags = Object.assign({}, p.flags);
     return {
       profileId: p.id,
-      className: p.className || 'Huntress',
-      ascendancyId: p.ascendancyId || 'Huntress1',
-      weaponCategory: p.weaponCategory || 'weapon.spear',
+      className: p.className || 'Duelist',
+      ascendancyId: p.ascendancyId || 'Duelist2',
+      weaponCategory: p.weaponCategory || 'weapon.onesword',
       offhandCategory: p.offhandCategory || 'armour.shield',
-      damageStyle: p.damageStyle || 'cold_attack',
+      damageStyle: p.damageStyle || 'phys_attack',
       weaponFocus: 'auto',
       beatEquippedPct: 5,
       openAffix: 'any',
@@ -33,21 +34,21 @@
       uncorruptedOnly: false,
       endgameRunes: false,
       league: DATA.defaultLeague,
-      stageId: 'act4',
-      level: 42,
-      totalBudget: 15,
+      stageId: 'act1',
+      level: 1,
+      totalBudget: 5,
       currency: 'exalted',
-      targetSpirit: p.targetSpirit,
-      defenseType: p.defenseType,
-      bonusRes: 20,
+      targetSpirit: 30,
+      defenseType: p.defenseType || 'any',
+      bonusRes: 0,
       instantBuyoutOnly: false,
-      flags: Object.assign({}, p.flags),
-      weights: Object.assign({}, p.weights),
+      flags: defFlags,
+      weights: COACH.buildCustomWeights(p.defenseType || 'any', p.damageStyle || 'phys_attack', defFlags, p.weaponCategory || 'weapon.onesword'),
       slotWeightOverrides: {},
       sheet: {
-        life: 850, es: 0, spirit: 60,
-        fireRes: 40, coldRes: 40, lightRes: 40, chaosRes: 0,
-        str: 40, dex: 80, int: 40
+        life: 60, es: 0, spirit: 0,
+        fireRes: 0, coldRes: 0, lightRes: 0, chaosRes: 0,
+        str: 15, dex: 15, int: 15
       },
       items: {},
       pinnedSlots: {},
@@ -501,6 +502,8 @@
     }).join('');
 
     document.getElementById('gearSummaryBadge').textContent = `${pastedCount} / 10 slots pasted`;
+    const qs = document.getElementById('quickStartBanner');
+    if (qs) qs.classList.toggle('hidden', pastedCount > 0);
 
     container.querySelectorAll('[data-nudge]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -593,7 +596,8 @@
       parts.push(`<div class="panel-note" style="margin:0;">Paste your equipped armor/weapon to calculate free 0-Exalt Rune upgrades.</div>`);
     } else {
       if (plan.armorAssignments.length > 0) {
-        parts.push(`<div class="panel-note" style="margin:0;">Available across your armor (${plan.artificersNeeded > 0 ? `needs ${plan.artificersNeeded} Artificer's Orb${plan.artificersNeeded > 1 ? 's' : ''}` : 'all sockets ready!'}):</div>`);
+        const modeTag = plan.isEndgameRunes ? 'Endgame Greater Runes & Soul Cores' : 'Campaign Runes';
+        parts.push(`<div class="panel-note" style="margin:0;"><strong>${modeTag}</strong> (${plan.artificersNeeded > 0 ? `needs ${plan.artificersNeeded} Artificer's Orb${plan.artificersNeeded > 1 ? 's' : ''}` : 'all sockets ready!'}):</div>`);
         for (const a of plan.armorAssignments) {
           parts.push(`<div class="rune-row"><strong>${a.count}x ${escapeHtml(a.rune)}</strong><span style="color:var(--green)">${escapeHtml(a.gain)}</span></div>`);
         }
@@ -772,12 +776,37 @@
     pushUndoSnapshot();
     let equippedCount = 0;
     let lastDeltas = null;
+    let autoBumpedNote = '';
 
     for (const item of items) {
       const slotId = resolveTargetSlot(item, items.length === 1 ? manualSlot : 'auto');
       if (!slotId) continue;
 
       const oldItem = state.items[slotId];
+
+      // QoL: Auto-bump Char Lv & Act Stage when pasting higher-level gear (especially on a fresh Lv 1 sheet!)
+      if (item.reqLevel > state.level) {
+        state.level = item.reqLevel;
+        state.stageId = COACH.stageIdForLevel(state.level);
+        autoBumpedNote = ` (Auto-set Lv ${state.level})`;
+      }
+
+      // QoL: On Custom Build with no weapon equipped yet, auto-lock Weapon Type + weapon-smart weights from pasted weapon!
+      if (slotId === 'weapon' && !oldItem && state.profileId === 'custom_blank') {
+        const detectedCat = DATA.weaponTradeCategories[item.itemClass];
+        if (detectedCat && detectedCat !== state.weaponCategory) {
+          const wepMeta = COACH.getWeaponMeta(detectedCat);
+          state.weaponCategory = detectedCat;
+          if (wepMeta.isTwoHand) state.offhandCategory = 'none';
+          else if (detectedCat === 'weapon.bow') state.offhandCategory = 'armour.quiver';
+          else if (state.offhandCategory === 'none' || state.offhandCategory === 'armour.quiver') {
+            state.offhandCategory = wepMeta.isCaster ? 'armour.focus' : 'armour.shield';
+          }
+          state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags, state.weaponCategory);
+          autoBumpedNote += ` • Locked ${wepMeta.label}`;
+        }
+      }
+
       let summaryStr = '';
       if (autoSync && oldItem) {
         const cmp = COACH.compareCandidate(slotId, item, state, COACH.computeEffectiveStats(state));
@@ -820,9 +849,9 @@
     renderAll();
 
     if (equippedCount > 1) {
-      showToast(`Batch-equipped ${equippedCount} items! Click "Auto-Fill From Gear" if you want resists recalculated.`);
+      showToast(`Batch-equipped ${equippedCount} items${autoBumpedNote}! Click "Auto-Fill From Gear" to sync resists.`);
     } else {
-      showToast(`Equipped ${items[0].name}${paidVal > 0 ? ` (${paidVal} ${currShort()} logged)` : ''}!`);
+      showToast(`Equipped ${items[0].name}${paidVal > 0 ? ` (${paidVal} ${currShort()} logged)` : ''}${autoBumpedNote}!`);
     }
     return true;
   }
@@ -1088,7 +1117,7 @@
       state.damageStyle = cls.defaultDamage;
       state.profileId = 'custom_blank';
       state.flags = { lycosidae: false, beastialSkin: false, ci: false };
-      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags, state.weaponCategory);
       syncInputsFromState();
       renderAll();
       showToast(`Set ${cls.name} (${cls.ascendancies[0].name}) — ${COACH.getWeaponMeta(state.weaponCategory).label}`);
@@ -1116,16 +1145,16 @@
       const isSpellStyle = ['ele_spell', 'chaos_spell', 'minion_spirit'].includes(state.damageStyle);
       if (wepMeta.isCaster && !isSpellStyle) {
         state.damageStyle = wepId === 'weapon.sceptre' ? 'minion_spirit' : 'ele_spell';
-        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
       } else if (!wepMeta.isCaster && isSpellStyle) {
         state.damageStyle = 'phys_attack';
-        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
       }
       const curProf = COACH.getProfile(state.profileId);
       if (curProf.weaponCategory !== wepId) state.profileId = 'custom_blank';
+      // Always rebuild weights cleanly for the newly selected weapon class (+Melee vs +Projectile vs +Spell, Crit, Leech, Skill Speed!)
+      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags, state.weaponCategory);
       syncInputsFromState();
       renderAll();
-      showToast(`Weapon searches locked to ${wepMeta.label}`);
+      showToast(`Locked ${wepMeta.label} & shifted stat weights automatically!`);
     });
 
     document.getElementById('selectOffhand').addEventListener('change', (e) => {
@@ -1139,7 +1168,7 @@
     document.getElementById('selectDefense').addEventListener('change', (e) => {
       state.defenseType = e.target.value;
       if (state.profileId === 'custom_blank') {
-        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags, state.weaponCategory);
       } else {
         const esActive = ['es', 'ev_es', 'ar_es'].includes(state.defenseType) || state.flags.ci;
         state.weights.esLocal = esActive ? (state.flags.ci ? 2.2 : 1.6) : 0;
@@ -1151,7 +1180,7 @@
     document.getElementById('selectDamageStyle').addEventListener('change', (e) => {
       state.damageStyle = e.target.value;
       state.profileId = 'custom_blank';
-      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+      state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags, state.weaponCategory);
       syncInputsFromState();
       renderAll();
       showToast(`Rebuilt stat weights for ${COACH.getDamageStyle(state.damageStyle).label}`);
@@ -1169,7 +1198,12 @@
 
     document.getElementById('selectLeague').addEventListener('change', (e) => { state.league = e.target.value; renderAll(); });
     document.getElementById('selectStage').addEventListener('change', (e) => { state.stageId = e.target.value; renderAll(); });
-    document.getElementById('inputLevel').addEventListener('change', (e) => { state.level = Math.max(1, Math.min(100, Number(e.target.value) || 1)); renderAll(); });
+    document.getElementById('inputLevel').addEventListener('change', (e) => {
+      state.level = Math.max(1, Math.min(100, Number(e.target.value) || 1));
+      state.stageId = COACH.stageIdForLevel(state.level);
+      document.getElementById('selectStage').value = state.stageId;
+      renderAll();
+    });
     document.getElementById('inputBudget').addEventListener('change', (e) => { state.totalBudget = Math.max(0, Number(e.target.value) || 0); state.budgetOverrides = {}; renderAll(); });
     document.getElementById('selectCurrency').addEventListener('change', (e) => { state.currency = e.target.value; state.budgetOverrides = {}; renderAll(); });
     document.getElementById('inputTargetSpirit').addEventListener('change', (e) => { state.targetSpirit = Math.max(0, Number(e.target.value) || 0); renderAll(); });
@@ -1177,7 +1211,15 @@
 
     document.getElementById('flagLycosidae').addEventListener('change', (e) => { state.flags.lycosidae = e.target.checked; renderAll(); });
     document.getElementById('flagBeastial').addEventListener('change', (e) => { state.flags.beastialSkin = e.target.checked; renderAll(); });
-    document.getElementById('flagCI').addEventListener('change', (e) => { state.flags.ci = e.target.checked; renderAll(); });
+    document.getElementById('flagCI').addEventListener('change', (e) => {
+      state.flags.ci = e.target.checked;
+      if (state.flags.ci) {
+        state.defenseType = 'es';
+        state.weights = COACH.buildCustomWeights('es', state.damageStyle, state.flags, state.weaponCategory);
+        syncInputsFromState();
+      }
+      renderAll();
+    });
     document.getElementById('flagInstantBuyout').addEventListener('change', (e) => { state.instantBuyoutOnly = e.target.checked; renderAll(); });
 
     const bindSheet = (elId, key) => {
@@ -1305,7 +1347,7 @@
 
     document.getElementById('btnResetWeights').addEventListener('click', () => {
       if (state.profileId === 'custom_blank') {
-        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags);
+        state.weights = COACH.buildCustomWeights(state.defenseType, state.damageStyle, state.flags, state.weaponCategory);
       } else {
         const p = COACH.getProfile(state.profileId);
         state.weights = Object.assign({}, p.weights);

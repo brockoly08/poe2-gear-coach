@@ -417,6 +417,23 @@ select:focus, input:focus, textarea:focus {
 }
 
 /* Smart Paste Panel */
+.quickstart-banner {
+  margin-bottom: 9px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: rgba(224, 179, 84, 0.09);
+  border: 1px solid rgba(224, 179, 84, 0.3);
+  color: #e9d9b4;
+  font-size: 12px;
+}
+
+.quickstart-banner code {
+  background: rgba(0, 0, 0, 0.35);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--gold);
+}
+
 .paste-panel textarea {
   width: 100%;
   resize: vertical;
